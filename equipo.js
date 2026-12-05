@@ -1,0 +1,359 @@
+'use strict';
+// Reglas del equipo de cada lista y de la cuenta de loop_018 (decisiones 1 y 3 a 6; catálogo C.1 a C.8; D-7 a D-14,
+// D-56, D-59): alta (una persona con su propia cuenta, nunca una compartida), baja (cierra el acceso y no borra nada),
+// fin de rotación propuesto, avisos de rotación, «¿sigues en este servicio?» e inactividad, relevo en un paso que no se
+// puede saltar, lista solo para mirar con «Pedir el acceso», cambio de modo y sesiones por tipo de equipo.
+// Las fechas del equipo van como texto AAAA-MM-DD, igual que lo que guarda el navegador.
+// Funciones puras (sin DOM ni reloj). Navegador: globalThis.QuiroEquipo; Node: module.exports.
+
+(function iniciarModuloEquipo(raiz) {
+  const enNode = typeof module !== 'undefined' && module.exports;
+  const E = enNode ? require('./estado.js') : raiz.QuiroEstado;
+  const R = enNode ? require('./reglas.js') : raiz.QuiroReglas;
+  if (!E || !R) throw new Error('equipo.js necesita estado.js y reglas.js cargados antes');
+
+  const crearMapa = (objeto) => Object.freeze(Object.assign(Object.create(null), objeto));
+  const esClave = (mapa, clave) => typeof clave === 'string' && Object.hasOwn(mapa, clave);
+  const PAPELES = crearMapa({ tratante: 'Tratante', postgradista: 'Postgradista' });
+  const MODOS = crearMapa({ dirigida: 'Dirigida por el tratante', autogestionada: 'Autogestionada' });
+  const TIPOS_EQUIPO = crearMapa({ computador: 'Computador', tablet: 'Tablet', telefono: 'Teléfono' });
+  // Con su artículo: «la sesión de la tablet», no «del tablet» (H6 de la revisión de loop_018).
+  const SESION_DE = crearMapa({ computador: 'la sesión del computador', tablet: 'la sesión de la tablet', telefono: 'la sesión del teléfono' });
+  const SIN_CUENTA = 'No hay una cuenta de QUIRO con esa cédula. Quien entra al equipo necesita su propia cuenta: QUIRO no usa cuentas compartidas.';
+
+  function exigirNumero(ajustes, clave) {
+    if (!ajustes || typeof ajustes[clave] !== 'number') throw new Error(`Falta el ajuste «${clave}»`);
+    return ajustes[clave];
+  }
+
+  const aTexto = (fecha) => R.convertirFechaATexto(fecha);
+  const fechaLegible = (texto) => E.formatearFecha(R.leerFechaTexto(texto));
+
+  function leerFechaObligatoria(texto, que) {
+    const fecha = R.leerFechaTexto(texto);
+    if (!fecha) throw new Error(`La fecha ${que} «${texto}» no se puede leer`);
+    return fecha;
+  }
+
+  // ---------- Fin de rotación propuesto (C.6, D-59) ----------
+  function proponerFinRotacion(desdeTexto, papel, ajustes) {
+    if (papel !== 'postgradista') return null;
+    const meses = exigirNumero(ajustes, 'mesesRotacionPropuesta');
+    return aTexto(E.sumarMeses(leerFechaObligatoria(desdeTexto, 'de inicio'), meses));
+  }
+
+  // H2 de la revisión: la fecha de fin no puede quedar antes de hoy; si no, quien lleva la lista saltaría el relevo
+  // (dar de baja es otra acción, con sus propias reglas).
+  function validarHasta(miembro, texto, hoy) {
+    if (!(hoy instanceof Date)) throw new Error('validarHasta necesita la fecha de hoy');
+    const limpio = String(texto || '').trim();
+    if (limpio === '') return miembro.papel === 'postgradista' ? 'Escriba hasta cuándo está en esta lista.' : null;
+    const fecha = R.leerFechaTexto(limpio);
+    if (!fecha) return 'Escriba una fecha válida.';
+    if (limpio < miembro.desde) return `La fecha de fin no puede ser antes de que empiece (el ${fechaLegible(miembro.desde)}).`;
+    if (limpio < aTexto(hoy)) return 'La fecha de fin no puede quedar antes de hoy. Para dejar la lista, comparta el acceso con quien llega.';
+    return null;
+  }
+
+  // ---------- Quién está activo y cómo se lee (C.6, C.7) ----------
+  function estaActivo(miembro, hoy) {
+    const hoyTexto = aTexto(hoy);
+    return !miembro.bajaEl && miembro.desde <= hoyTexto && (!miembro.hasta || miembro.hasta >= hoyTexto);
+  }
+
+  function describirMiembro(miembro, hoy, ajustes) {
+    const avisarDesde = exigirNumero(ajustes, 'diasAvisoFinRotacion');
+    const hoyTexto = aTexto(hoy);
+    if (miembro.bajaEl) return { estado: 'baja', texto: `Dado de baja el ${fechaLegible(miembro.bajaEl)}` };
+    if (miembro.desde > hoyTexto) return { estado: 'porEmpezar', texto: `Empieza el ${fechaLegible(miembro.desde)}` };
+    if (miembro.hasta && miembro.hasta < hoyTexto) {
+      return { estado: 'termino', texto: `Terminó el ${fechaLegible(miembro.hasta)}${miembro.relevo ? '' : ', sin dejar a nadie a cargo'}` };
+    }
+    if (miembro.hasta) {
+      const dias = E.calcularDiasEntre(hoy, R.leerFechaTexto(miembro.hasta));
+      if (dias <= avisarDesde) return { estado: 'terminaPronto', texto: dias === 0 ? 'Termina hoy' : `Termina en ${dias === 1 ? '1 día' : `${dias} días`}` };
+      return { estado: 'activo', texto: 'Activo' };
+    }
+    return { estado: 'activo', texto: 'Activo' };
+  }
+
+  // ---------- Avisos (C.2, C.3, C.4): no se apagan ----------
+  function calcularAvisoRotacion(miembro, hoy, ajustes) {
+    const avisarDesde = exigirNumero(ajustes, 'diasAvisoFinRotacion');
+    if (!estaActivo(miembro, hoy) || !miembro.hasta || miembro.relevo) return { mostrar: false, dias: null };
+    const dias = E.calcularDiasEntre(hoy, R.leerFechaTexto(miembro.hasta));
+    return { mostrar: dias >= 0 && dias <= avisarDesde, dias };
+  }
+
+  function calcularAvisoSigue(miembro, hoy, ajustes) {
+    const cada = exigirNumero(ajustes, 'diasConfirmarSigue');
+    if (!estaActivo(miembro, hoy) || miembro.hasta) return { mostrar: false, dias: null };
+    const dias = E.calcularDiasEntre(R.leerFechaTexto(miembro.confirmoSigueEl || miembro.desde), hoy);
+    return { mostrar: dias >= cada, dias };
+  }
+
+  function buscarMiembro(miembros, id) {
+    const miembro = miembros.find((m) => m.id === id);
+    if (!miembro) throw new Error(`No existe el miembro ${id}`);
+    return miembro;
+  }
+
+  function confirmarQueSigue(miembros, id, hoy) {
+    buscarMiembro(miembros, id);
+    return miembros.map((m) => (m.id === id ? Object.assign({}, m, { confirmoSigueEl: aTexto(hoy) }) : m));
+  }
+
+  function listarInactivos(miembros, hoy, ajustes) {
+    const umbral = exigirNumero(ajustes, 'diasInactividad');
+    return miembros
+      .filter((m) => estaActivo(m, hoy) && m.ultimaEntrada)
+      .map((m) => ({ id: m.id, nombre: m.nombre, dias: E.calcularDiasEntre(R.leerFechaTexto(m.ultimaEntrada), hoy) }))
+      .filter((x) => x.dias >= umbral);
+  }
+
+  // ---------- Alta (D-59: cada persona con su propia cuenta) ----------
+  function buscarCuentaPorCedula(cuentas, cedula) {
+    const limpia = String(cedula || '').trim();
+    const cuentaId = Object.keys(cuentas).find((id) => Object.hasOwn(cuentas, id) && cuentas[id].cedula === limpia);
+    return cuentaId ? Object.assign({ cuentaId }, cuentas[cuentaId]) : null;
+  }
+
+  function validarFechaFinNueva(texto, hoy) {
+    const limpio = String(texto || '').trim();
+    if (limpio === '') return null;
+    if (!R.leerFechaTexto(limpio)) return 'Escriba una fecha válida.';
+    return limpio < aTexto(hoy) ? 'La fecha de fin no puede haber pasado.' : null;
+  }
+
+  function validarInvitacion(miembros, cuentas, datos, hoy) {
+    const d = datos || {};
+    const errores = {};
+    const cuenta = buscarCuentaPorCedula(cuentas, d.cedula);
+    if (!cuenta) errores.cedula = SIN_CUENTA;
+    else if (miembros.some((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy))) errores.cedula = `${cuenta.nombre} ya está en el equipo.`;
+    if (!esClave(PAPELES, d.papel)) errores.papel = 'Elija el papel: tratante o postgradista.';
+    const hasta = validarFechaFinNueva(d.hasta, hoy);
+    if (hasta) errores.hasta = hasta;
+    return errores;
+  }
+
+  function crearIdUnico(miembros, base) {
+    if (!miembros.some((m) => m.id === base)) return base;
+    let n = 2;
+    while (miembros.some((m) => m.id === `${base}-${n}`)) n += 1;
+    return `${base}-${n}`;
+  }
+
+  function crearMiembro(miembros, cuenta, papel, hastaTexto, hoy, ajustes) {
+    const desde = aTexto(hoy);
+    const escrito = String(hastaTexto || '').trim();
+    const hasta = escrito || proponerFinRotacion(desde, papel, ajustes);
+    return {
+      id: crearIdUnico(miembros, cuenta.cuentaId), cuentaId: cuenta.cuentaId, nombre: cuenta.nombre, papel, titular: false, responsable: false,
+      desde, hasta, hastaPropuesto: !escrito && Boolean(hasta), bajaEl: null, ultimaEntrada: null, confirmoSigueEl: null, relevo: null,
+    };
+  }
+
+  function lanzarPrimerError(errores) {
+    const mensajes = Object.values(errores);
+    if (mensajes.length) throw new Error(mensajes[0]);
+  }
+
+  function agregarMiembro(miembros, cuentas, datos, hoy, ajustes) {
+    lanzarPrimerError(validarInvitacion(miembros, cuentas, datos, hoy));
+    return [...miembros, crearMiembro(miembros, buscarCuentaPorCedula(cuentas, datos.cedula), datos.papel, datos.hasta, hoy, ajustes)];
+  }
+
+  // ---------- Baja: cierra el acceso y no borra nada (C.6) ----------
+  function validarBaja(miembros, id, modo, hoy) {
+    const miembro = miembros.find((m) => m.id === id);
+    if (!miembro) return 'No existe ese miembro del equipo.';
+    if (miembro.bajaEl) return `${miembro.nombre} ya está de baja desde el ${fechaLegible(miembro.bajaEl)}.`;
+    if (miembro.titular) return 'Al tratante titular no se lo da de baja: la lista es suya.';
+    if (modo === 'autogestionada' && miembro.responsable && estaActivo(miembro, hoy)) {
+      return 'Antes, comparta el acceso con quien llega: el relevo no se puede saltar.';
+    }
+    return null;
+  }
+
+  function darDeBaja(miembros, id, hoy) {
+    buscarMiembro(miembros, id);
+    return miembros.map((m) => (m.id === id ? Object.assign({}, m, { bajaEl: aTexto(hoy) }) : m));
+  }
+
+  // ---------- Responsable y lista solo para mirar (D-8, D-9) ----------
+  function obtenerResponsable(miembros, modo, hoy) {
+    if (!esClave(MODOS, modo)) throw new Error(`El modo «${modo}» no existe`);
+    if (modo === 'dirigida') return miembros.find((m) => m.titular && estaActivo(m, hoy)) || null;
+    return miembros.find((m) => m.responsable && estaActivo(m, hoy)) || null;
+  }
+
+  function calcularAccesoLista(miembros, modo, hoy) {
+    const responsable = obtenerResponsable(miembros, modo, hoy);
+    if (responsable) return { soloMirar: false, responsable, ultimoResponsable: null };
+    const anteriores = miembros.filter((m) => (modo === 'dirigida' ? m.titular : m.responsable));
+    const ultimo = anteriores.sort((a, b) => String(b.hasta || '').localeCompare(String(a.hasta || '')))[0] || null;
+    return { soloMirar: true, responsable: null, ultimoResponsable: ultimo };
+  }
+
+  function pedirAcceso(pedidos, cuentaId, nombre, cuando) {
+    if (pedidos.some((p) => p.cuentaId === cuentaId && !p.atendidoEl)) return pedidos;
+    return [...pedidos, { cuentaId, nombre, cuando, atendidoEl: null }];
+  }
+
+  function atenderPedidos(pedidos, cuentaId, cuando) {
+    return pedidos.map((p) => (p.cuentaId === cuentaId && !p.atendidoEl ? Object.assign({}, p, { atendidoEl: cuando }) : p));
+  }
+
+  // ---------- Relevo: «Compartir el acceso con quien llega», en un paso (C.5, D-59) ----------
+  function validarRelevo(miembros, cuentas, datos, quien, hoy) {
+    const d = datos || {};
+    const errores = {};
+    const sale = miembros.find((m) => m.id === d.saleId);
+    if (!sale) errores.saleId = 'Elija quién sale.';
+    else if (sale.titular) errores.saleId = 'Del tratante titular no se hace relevo aquí: la lista es suya.';
+    else if (sale.bajaEl) errores.saleId = `${sale.nombre} ya está de baja.`;
+    else if (quien.soloMirar && !quien.esTitular) errores.saleId = 'Mientras la lista está solo para mirar, el acceso lo comparte solo el tratante titular. Usted puede pedirlo.';
+    else if (!quien.esTitular && quien.cuentaId !== sale.cuentaId) errores.saleId = 'El acceso lo comparte el tratante titular o quien sale.';
+    const cuenta = buscarCuentaPorCedula(cuentas, d.cedula);
+    if (!cuenta) errores.cedula = SIN_CUENTA;
+    else if (sale && cuenta.cuentaId === sale.cuentaId) errores.cedula = 'Quien llega tiene que ser otra persona, con su propia cuenta.';
+    const hasta = validarFechaFinNueva(d.hasta, hoy);
+    if (hasta) errores.hasta = hasta;
+    return errores;
+  }
+
+  function compartirAcceso(miembros, cuentas, datos, quien, modo, hoy, ajustes) {
+    lanzarPrimerError(validarRelevo(miembros, cuentas, datos, quien, hoy));
+    if (!esClave(MODOS, modo)) throw new Error(`El modo «${modo}» no existe`);
+    const sale = buscarMiembro(miembros, datos.saleId);
+    const cuenta = buscarCuentaPorCedula(cuentas, datos.cedula);
+    const cuando = aTexto(hoy);
+    const pasaLaLista = modo === 'autogestionada' && sale.responsable;
+    let lista = miembros.map((m) => (m.id === sale.id ? Object.assign({}, m, { relevo: { a: cuenta.cuentaId, cuando }, responsable: false }) : m));
+    const yaEsta = lista.find((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy));
+    let llegaId;
+    if (yaEsta) {
+      llegaId = yaEsta.id;
+      lista = lista.map((m) => (m.id === llegaId ? Object.assign({}, m, { responsable: m.responsable || pasaLaLista }) : m));
+    } else {
+      const nuevo = Object.assign(crearMiembro(lista, cuenta, 'postgradista', datos.hasta, hoy, ajustes), { responsable: pasaLaLista });
+      llegaId = nuevo.id;
+      lista = [...lista, nuevo];
+    }
+    return { miembros: lista, llegaId };
+  }
+
+  // ---------- Modo de gestión (C.1, D-56, D-59) ----------
+  function validarCambioModo(actual, nuevo, quien, miembros, responsableId, hoy) {
+    if (!quien || !quien.esTitular) return 'El modo lo cambia solo el tratante titular.';
+    if (!esClave(MODOS, nuevo)) return 'Elija el modo: dirigida por el tratante o autogestionada.';
+    if (nuevo === actual) return `La lista ya es ${MODOS[nuevo].toLowerCase()}.`;
+    if (nuevo === 'autogestionada') {
+      const lleva = miembros.find((m) => m.id === responsableId);
+      if (!lleva || lleva.papel !== 'postgradista' || !estaActivo(lleva, hoy)) return 'Elija qué postgradista activo la lleva.';
+    }
+    return null;
+  }
+
+  function aplicarModoAMiembros(miembros, nuevo, responsableId) {
+    if (!esClave(MODOS, nuevo)) throw new Error(`El modo «${nuevo}» no existe`);
+    return miembros.map((m) => Object.assign({}, m, { responsable: nuevo === 'autogestionada' && m.id === responsableId }));
+  }
+
+  const puedeAdministrarEquipo = (quien) => Boolean(quien && !quien.soloMirar && (quien.esTitular || quien.esResponsable));
+
+  // H3 de la revisión (decisión del Director): con la lista solo para mirar, el acceso lo comparte solo el tratante
+  // titular (los demás lo piden); antes, el titular o quien sale, si todavía no hizo su relevo (D-59).
+  function puedeCompartirAcceso(quien) {
+    if (!quien) return false;
+    if (quien.esTitular) return true;
+    if (quien.soloMirar) return false;
+    return Boolean(quien.miembro && !quien.miembro.titular && !quien.miembro.relevo);
+  }
+
+  // ---------- H5 de la revisión: lo que se lee del guardado del navegador ----------
+  const esObjetoPlano = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const esFechaONula = (v) => v === null || v === undefined || Boolean(R.leerFechaTexto(v));
+  const esMomento = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && Boolean(R.leerMomentoTexto(v));
+  const esCuenta = (cuentas, id) => typeof id === 'string' && Object.hasOwn(cuentas, id);
+
+  function esMiembroValido(m, cuentas) {
+    if (!esObjetoPlano(m) || typeof m.id !== 'string' || !esCuenta(cuentas, m.cuentaId) || !esClave(PAPELES, m.papel)) return false;
+    if (!R.leerFechaTexto(m.desde) || ![m.hasta, m.bajaEl, m.ultimaEntrada, m.confirmoSigueEl].every(esFechaONula)) return false;
+    if (m.relevo === null || m.relevo === undefined) return true;
+    return esObjetoPlano(m.relevo) && esCuenta(cuentas, m.relevo.a) && Boolean(R.leerFechaTexto(m.relevo.cuando));
+  }
+
+  const esPedidoValido = (p, cuentas) => esObjetoPlano(p) && esCuenta(cuentas, p.cuentaId) && esMomento(p.cuando)
+    && (p.atendidoEl === null || p.atendidoEl === undefined || esMomento(p.atendidoEl));
+
+  function esSesionesValidas(sesiones, cuentas) {
+    if (!esObjetoPlano(sesiones)) return false;
+    return Object.keys(sesiones).every((id) => esCuenta(cuentas, id) && Array.isArray(sesiones[id])
+      && sesiones[id].every((s) => esObjetoPlano(s) && esClave(TIPOS_EQUIPO, s.tipo) && esMomento(s.desde)));
+  }
+
+  const esEntradaHistorialValida = (e) => esObjetoPlano(e) && typeof e.que === 'string' && e.que.trim() !== ''
+    && typeof e.papel === 'string' && typeof e.nombre === 'string' && e.nombre.trim() !== '' && esMomento(e.cuando);
+
+  // ---------- Cuenta: una sesión por tipo de equipo y aviso de equipo nuevo (C.8) ----------
+  function registrarSesion(sesiones, tipo, momento) {
+    if (!esClave(TIPOS_EQUIPO, tipo)) throw new Error(`El tipo de equipo «${tipo}» no existe`);
+    const previa = sesiones.find((s) => s.tipo === tipo);
+    const nueva = { tipo, desde: momento, equipoNuevo: !previa, reconocida: Boolean(previa) };
+    return previa ? sesiones.map((s) => (s.tipo === tipo ? nueva : s)) : [...sesiones, nueva];
+  }
+
+  const cerrarSesion = (sesiones, tipo) => sesiones.filter((s) => s.tipo !== tipo);
+
+  function nombrarSesion(tipo) {
+    if (!esClave(SESION_DE, tipo)) throw new Error(`El tipo de equipo «${tipo}» no existe`);
+    return SESION_DE[tipo];
+  }
+
+  // Lo que firmó una persona (C.8: sus acciones son visibles), de todas las fuentes; lo más reciente arriba.
+  function listarAccionesDe(nombre, entradas) {
+    return entradas.filter((e) => e.nombre === nombre).sort((a, b) => b.cuando.localeCompare(a.cuando));
+  }
+
+  const api = Object.freeze({
+    PAPELES,
+    MODOS,
+    TIPOS_EQUIPO,
+    proponerFinRotacion,
+    validarHasta,
+    estaActivo,
+    describirMiembro,
+    calcularAvisoRotacion,
+    calcularAvisoSigue,
+    confirmarQueSigue,
+    listarInactivos,
+    buscarCuentaPorCedula,
+    validarInvitacion,
+    agregarMiembro,
+    validarBaja,
+    darDeBaja,
+    obtenerResponsable,
+    calcularAccesoLista,
+    pedirAcceso,
+    atenderPedidos,
+    validarRelevo,
+    compartirAcceso,
+    validarCambioModo,
+    aplicarModoAMiembros,
+    puedeAdministrarEquipo,
+    puedeCompartirAcceso,
+    esMiembroValido,
+    esPedidoValido,
+    esSesionesValidas,
+    esEntradaHistorialValida,
+    registrarSesion,
+    cerrarSesion,
+    nombrarSesion,
+    listarAccionesDe,
+  });
+
+  raiz.QuiroEquipo = api;
+  if (enNode) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

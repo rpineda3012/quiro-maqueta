@@ -1,0 +1,673 @@
+'use strict';
+// Reglas de materiales de loop_017 (pasos 5 a 7 de la situación propuesta): hoja y sus estados, permisos
+// para moverla, plantillas que proponen (no deciden), «lo que se pidió la última vez», pedido y su hora
+// límite, stock viejo, mismo material el mismo día, llegada y el indicador «Materiales». Desde loop_018
+// (decisión 9): lista sin hoja revisada (catálogo 5.1) y constancia de llegada (7.2), según el ajuste que rige.
+// Funciones puras (sin DOM ni reloj): reciben «hoy», «ahora» y los ajustes como datos. Las fechas del
+// registro van como texto (AAAA-MM-DD o AAAA-MM-DDTHH:MM:SS), igual que lo que guarda el navegador.
+// Se carga en el navegador (globalThis.QuiroMateriales) y en Node (module.exports) para las pruebas.
+
+(function iniciarModuloMateriales(raiz) {
+  const enNode = typeof module !== 'undefined' && module.exports;
+  const E = enNode ? require('./estado.js') : raiz.QuiroEstado;
+  const R = enNode ? require('./reglas.js') : raiz.QuiroReglas;
+  if (!E || !R) throw new Error('materiales.js necesita estado.js y reglas.js cargados antes');
+
+  // Orígenes fijos de cada material [P23]; mapas sin prototipo (una clave como «toString» no existe).
+  const crearMapa = (objeto) => Object.freeze(Object.assign(Object.create(null), objeto));
+  const QUIENES_PONEN = crearMapa({ casa: 'Casa comercial', hospital: 'Hospital', paciente: 'Paciente' });
+  const MEDIOS_PEDIDO = crearMapa({ chat: 'chat', telefono: 'teléfono', correo: 'correo', persona: 'en persona', otro: 'otro' });
+  const ESTADOS_HOJA = crearMapa({ borrador: 'Borrador', revision: 'En revisión', aprobada: 'Aprobada', devuelta: 'Devuelta' });
+
+  // Qué acción mueve la hoja de qué estado a cuál, y qué permiso pide (decisión 2; catálogo 5.1).
+  const TRANSICIONES = crearMapa({
+    enviar: { desde: ['borrador', 'devuelta'], hacia: 'revision', permiso: 'enviarHoja' },
+    aprobar: { desde: ['revision'], hacia: 'aprobada', permiso: 'aprobarHoja' },
+    devolver: { desde: ['revision'], hacia: 'devuelta', permiso: 'devolverHoja' },
+    corregir: { desde: ['aprobada', 'revision'], hacia: 'borrador', permiso: 'armarHoja' },
+  });
+
+  const esClave = (mapa, clave) => typeof clave === 'string' && Object.hasOwn(mapa, clave);
+  // loop_022: vínculo de un renglón o de un ítem de plantilla con la tabla de materiales (ausente en lo de la versión 4).
+  const esVinculoValido = (id) => id === undefined || id === null || (typeof id === 'string' && id.trim() !== '');
+  const estaVacio = (valor) => String(valor === undefined || valor === null ? '' : valor).trim() === '';
+
+  function exigirAjuste(ajustes, clave, tipo) {
+    const valor = ajustes ? ajustes[clave] : undefined;
+    const tipos = { lista: Array.isArray(valor), siNo: typeof valor === 'boolean' };
+    const ok = Object.hasOwn(tipos, tipo || '') ? tipos[tipo] : typeof valor === 'number';
+    if (!ok) throw new Error(`Falta el ajuste «${clave}»`);
+    return valor;
+  }
+
+  // ---------- Cada material ----------
+  function validarMaterial(material, ajustes) {
+    const maxima = exigirAjuste(ajustes, 'cantidadMaximaMaterial');
+    const m = material || {};
+    const errores = {};
+    if (estaVacio(m.nombre)) errores.nombre = 'Escriba el material.';
+    if (!esClave(QUIENES_PONEN, m.quienPone)) errores.quienPone = 'Elija quién lo pone: casa comercial, hospital o paciente.';
+    const texto = String(m.cantidad === undefined || m.cantidad === null ? '' : m.cantidad).trim();
+    const cantidad = Number(texto);
+    if (!/^\d+$/.test(texto) || cantidad < 1 || cantidad > maxima) errores.cantidad = `La cantidad va de 1 a ${maxima}, en números enteros.`;
+    return errores;
+  }
+
+  const seDebePedir = (material) => material.quienPone !== 'paciente';
+
+  // ---------- Estados de la hoja ----------
+  function transicionarHoja(estado, accion, permisos, contexto) {
+    if (!esClave(TRANSICIONES, accion)) throw new Error(`La acción «${accion}» no existe`);
+    const regla = TRANSICIONES[accion];
+    if (!permisos || permisos[regla.permiso] !== true) throw new Error(`Este papel no tiene permiso para ${accion} la hoja`);
+    if (!regla.desde.includes(estado)) throw new Error(`Una hoja ${ESTADOS_HOJA[estado] || estado} no se puede ${accion}`);
+    if (accion === 'corregir' && contexto && contexto.pedida) throw new Error('El material ya se pidió: la hoja no se corrige');
+    return regla.hacia;
+  }
+
+  const sePuedeEditarHoja = (estado) => estado === 'borrador' || estado === 'devuelta';
+
+  function validarEnvioHoja(hoja) {
+    return hoja && hoja.items.length > 0 ? null : 'Agregue al menos un material antes de enviarla.';
+  }
+
+  const validarMotivoDevolucion = (motivo) => (estaVacio(motivo) ? 'Escriba el motivo para devolver la hoja.' : null);
+
+  // ---------- Plantillas (decisión 3): proponen, no deciden ----------
+  // loop_022: el vínculo con la tabla de materiales viaja con la copia solo si el renglón lo tiene (lo de antes, igual).
+  const copiarComoPlantilla = (m) => Object.assign({ nombre: m.nombre, quienPone: m.quienPone, cantidad: m.cantidad, nota: m.nota || '' },
+    m.materialId === undefined ? {} : { materialId: m.materialId });
+
+  // loop_022: con la tabla (visibles), lo retirado no se propone para lo nuevo y se avisa (decisión 8).
+  function proponerDesdePlantilla(plantilla, itemsActuales, visibles) {
+    if (!plantilla || !Array.isArray(plantilla.items)) throw new Error('Falta la plantilla que se quiere usar');
+    const presentes = (itemsActuales || []).map((m) => R.normalizarTexto(m.nombre));
+    const estaRetirado = (m) => Boolean(m.materialId) && (visibles || []).some((e) => e.id === m.materialId && e.estado === 'retirado');
+    const propuestos = [];
+    const yaEstaban = [];
+    const retirados = [];
+    plantilla.items.forEach((m) => {
+      if (presentes.includes(R.normalizarTexto(m.nombre))) yaEstaban.push(m.nombre);
+      else if (estaRetirado(m)) retirados.push(m.nombre);
+      else propuestos.push(copiarComoPlantilla(m));
+    });
+    return { propuestos, yaEstaban, retirados };
+  }
+
+  function validarNombrePlantilla(nombre, plantillas) {
+    if (estaVacio(nombre)) return 'Escriba un nombre para la plantilla.';
+    const igual = (plantillas || []).find((p) => R.normalizarTexto(p.nombre) === R.normalizarTexto(nombre));
+    return igual ? `Ya hay una plantilla «${igual.nombre}» en esta lista.` : null;
+  }
+
+  // H5 de la revisión de loop_018: una plantilla leída del guardado del navegador (de la lista o del hospital) se valida.
+  function esPlantillaValida(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || estaVacio(p.nombre) || typeof p.cirugia !== 'string' || !Array.isArray(p.items)) return false;
+    return p.items.every((m) => m && typeof m === 'object' && !estaVacio(m.nombre) && esClave(QUIENES_PONEN, m.quienPone) && Number.isInteger(m.cantidad)
+      && esVinculoValido(m.materialId));
+  }
+
+  function crearPlantillaDesdeHoja(nombre, cirugia, hoja) {
+    return { nombre: String(nombre).trim(), cirugia, items: hoja.items.map(copiarComoPlantilla) };
+  }
+
+  function ordenarPlantillas(plantillas, cirugia) {
+    const buscada = R.normalizarTexto(cirugia);
+    const deEstaCirugia = plantillas.filter((p) => R.normalizarTexto(p.cirugia) === buscada);
+    return { deEstaCirugia, otras: plantillas.filter((p) => !deEstaCirugia.includes(p)) };
+  }
+
+  // La «memoria» que pidió la usuaria (V5 5): lo que se pidió la última vez para esta cirugía, en otro paciente.
+  function buscarLoPedidoLaUltimaVez(pacientes, cirugia, excluirId) {
+    const buscada = R.normalizarTexto(cirugia);
+    const candidatos = pacientes.filter((p) => p.id !== excluirId && R.normalizarTexto(p.cirugia) === buscada
+      && p.materiales && p.materiales.hoja && p.materiales.hoja.pedido);
+    if (candidatos.length === 0) return null;
+    const ultimo = candidatos.reduce((a, b) => (b.materiales.hoja.pedido.cuando > a.materiales.hoja.pedido.cuando ? b : a));
+    return {
+      pacienteId: ultimo.id,
+      pedidoCuando: ultimo.materiales.hoja.pedido.cuando,
+      items: ultimo.materiales.hoja.items.map(copiarComoPlantilla),
+    };
+  }
+
+  // ---------- Pedido (decisión 5; catálogo 6.1) ----------
+  function leerHora(texto) {
+    const partes = /^(\d{2}):(\d{2})$/.exec(String(texto || '').trim());
+    if (!partes) return null;
+    const [horas, minutos] = partes.slice(1).map(Number);
+    return horas < 24 && minutos < 60 ? { horas, minutos } : null;
+  }
+
+  function validarPedido(datos, ahora) {
+    const d = datos || {};
+    const errores = {};
+    const fecha = R.leerFechaTexto(d.fecha);
+    const hora = leerHora(d.hora);
+    if (!fecha) errores.fecha = 'Escriba la fecha en que se pidió.';
+    if (!hora) errores.hora = 'Escriba la hora en que se pidió.';
+    if (!esClave(MEDIOS_PEDIDO, d.medio)) errores.medio = 'Elija por dónde se pidió.';
+    else if (d.medio === 'otro' && estaVacio(d.otroMedio)) errores.otroMedio = 'Diga por dónde se pidió.';
+    if (fecha && E.calcularDiasEntre(ahora, fecha) > 0) errores.fecha = 'La fecha del pedido no puede ser posterior a hoy.';
+    else if (fecha && hora) {
+      const momento = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate(), hora.horas, hora.minutos);
+      if (momento > ahora) errores.hora = 'El pedido no puede ser posterior a ahora.';
+    }
+    return errores;
+  }
+
+  // Hora límite: el día de quirófano anterior a la cirugía, a la hora de los ajustes (6.1: «el día anterior,
+  // antes de las 10:00»). Se usa el día de quirófano anterior para que una cirugía del lunes se pida el viernes.
+  function calcularLimitePedido(fechaCirugia, ajustes) {
+    const hora = exigirAjuste(ajustes, 'horaLimitePedido');
+    const dias = exigirAjuste(ajustes, 'diasSemanaQuirofano', 'lista');
+    const cirugia = R.leerFechaTexto(fechaCirugia);
+    if (!cirugia) throw new Error('Falta la fecha de la cirugía');
+    const dia = R.ajustarADiaHabil(E.sumarDias(cirugia, -1), dias, -1);
+    return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), hora, 0);
+  }
+
+  const obtenerHoja = (paciente) => (paciente && paciente.materiales ? paciente.materiales.hoja : null) || null;
+  const sigueEnLista = (p) => !p.operadoEl && !p.salidaEl;
+
+  // Con hoja (5.1 = sí), se pide lo aprobado; sin hoja (5.1 = no), lo anotado, sin revisión.
+  function estaListaParaPedir(hoja, usaHoja) {
+    if (!hoja || hoja.pedido || !hoja.items.some(seDebePedir)) return false;
+    return !usaHoja || hoja.estado === 'aprobada';
+  }
+
+  function listarPorPedirHoy(pacientes, ahora, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    return pacientes
+      .filter((p) => sigueEnLista(p) && p.quirofano && p.quirofano.fecha)
+      // Una fecha que ya pasó no se pide: se anota qué pasó (O1 de la revisión de loop_017).
+      .filter((p) => E.calcularDiasEntre(ahora, R.leerFechaTexto(p.quirofano.fecha)) >= 0)
+      .filter((p) => estaListaParaPedir(obtenerHoja(p), usaHoja))
+      .map((p) => ({ id: p.id, nombre: p.nombre, fecha: p.quirofano.fecha, limite: calcularLimitePedido(p.quirofano.fecha, ajustes) }))
+      .filter((x) => E.calcularDiasEntre(ahora, x.limite) <= 0)
+      .map((x) => Object.assign(x, { horaPasada: ahora >= x.limite }))
+      .sort((a, b) => a.limite - b.limite || a.id.localeCompare(b.id));
+  }
+
+  // ---------- Stock viejo (decisión 6; catálogo 6.2) ----------
+  function calcularStockViejo(informadoEl, hoy, ajustes) {
+    const meses = exigirAjuste(ajustes, 'mesesStockViejo');
+    const informado = R.leerMomentoTexto(informadoEl);
+    if (!informado) return { sinDato: true, viejo: false, informadoEl: null };
+    const vence = E.sumarMeses(informado, meses);
+    return { sinDato: false, viejo: E.calcularDiasEntre(vence, hoy) > 0, informadoEl: informado };
+  }
+
+  // ---------- Mismo material el mismo día (decisión 7) ----------
+  const materialesAPedir = (paciente) => {
+    const hoja = obtenerHoja(paciente);
+    return hoja ? hoja.items.filter(seDebePedir) : [];
+  };
+
+  function listarMaterialesCompartidosDelDia(pacientes, fecha) {
+    const grupos = new Map();
+    pacientes.filter((p) => sigueEnLista(p) && p.quirofano && p.quirofano.fecha === fecha).forEach((p) => {
+      materialesAPedir(p).forEach((m) => {
+        const clave = R.normalizarTexto(m.nombre);
+        if (!grupos.has(clave)) grupos.set(clave, { material: m.nombre, pacientes: [] });
+        const grupo = grupos.get(clave);
+        if (!grupo.pacientes.some((x) => x.id === p.id)) grupo.pacientes.push({ id: p.id, nombre: p.nombre });
+      });
+    });
+    return [...grupos.values()].filter((g) => g.pacientes.length > 1);
+  }
+
+  function buscarMismoMaterialMismoDia(pacientes, pacienteId) {
+    const paciente = pacientes.find((p) => p.id === pacienteId);
+    if (!paciente || !paciente.quirofano || !paciente.quirofano.fecha || !obtenerHoja(paciente)) return [];
+    const propios = materialesAPedir(paciente).map((m) => R.normalizarTexto(m.nombre));
+    return listarMaterialesCompartidosDelDia(pacientes, paciente.quirofano.fecha)
+      .filter((g) => propios.includes(R.normalizarTexto(g.material)) && g.pacientes.some((x) => x.id === pacienteId))
+      .map((g) => {
+        const propio = materialesAPedir(paciente).find((m) => R.normalizarTexto(m.nombre) === R.normalizarTexto(g.material));
+        return { material: propio.nombre, otros: g.pacientes.filter((x) => x.id !== pacienteId) };
+      });
+  }
+
+  // ---------- Llegada (decisión 8; catálogo 7.1) ----------
+  function calcularLlegada(hoja) {
+    const aPedir = hoja ? hoja.items.filter(seDebePedir) : [];
+    const llegados = aPedir.filter((m) => m.llegoEl);
+    const ultimaLlegada = llegados.reduce((ultima, m) => (!ultima || m.llegoEl > ultima ? m.llegoEl : ultima), null);
+    return { aPedir: aPedir.length, llegados: llegados.length, todo: aPedir.length > 0 && llegados.length === aPedir.length, ultimaLlegada };
+  }
+
+  const resultado = (estado, detalle) => ({ estado, palabra: E.PALABRAS[estado], detalle });
+  const fechaDeMomento = (texto) => E.formatearFecha(R.leerMomentoTexto(texto));
+
+  const DETALLE_HOJA_SIN_APROBAR = crearMapa({
+    borrador: 'hoja en borrador, sin enviar',
+    revision: 'hoja en revisión del tratante',
+    devuelta: 'hoja devuelta: hay que corregirla',
+  });
+
+  // Nada de los materiales vence: sus estados son solo Listo o Falta (decisión 13 de loop_015).
+  function calcularEstadoMateriales(materiales) {
+    const hoja = obtenerHoja({ materiales });
+    if (!hoja) return resultado('falta', 'falta la hoja de materiales');
+    if (hoja.estado !== 'aprobada') return resultado('falta', DETALLE_HOJA_SIN_APROBAR[hoja.estado] || 'hoja sin aprobar');
+    const llegada = calcularLlegada(hoja);
+    if (llegada.aPedir === 0) return resultado('listo', 'no hay nada que pedir: lo trae el paciente');
+    if (!hoja.pedido) return resultado('falta', 'falta pedir el material');
+    if (llegada.todo) return resultado('listo', `llegó todo el ${fechaDeMomento(llegada.ultimaLlegada)}`);
+    const pedidoEl = fechaDeMomento(hoja.pedido.cuando);
+    if (llegada.llegados === 0) return resultado('falta', `pedido el ${pedidoEl}, aún no llega`);
+    return resultado('falta', `pedido el ${pedidoEl}, llegó ${llegada.llegados} de ${llegada.aPedir}`);
+  }
+
+  function describirMedio(pedido) {
+    return pedido.medio === 'otro' ? pedido.otroMedio : MEDIOS_PEDIDO[pedido.medio];
+  }
+
+  function calcularPartesMateriales(materiales) {
+    const hoja = obtenerHoja({ materiales });
+    const parte = (nombre, estado, detalle) => Object.assign({ nombre }, resultado(estado, detalle));
+    if (!hoja) {
+      return [parte('Hoja de materiales', 'falta', 'todavía no se arma'), parte('Pedido', 'falta', 'todavía no se pide'),
+        parte('Llegada', 'falta', 'nadie ha marcado que llegó')];
+    }
+    const aprobada = hoja.estado === 'aprobada';
+    const llegada = calcularLlegada(hoja);
+    const partes = [parte('Hoja de materiales', aprobada ? 'listo' : 'falta', aprobada ? 'aprobada' : DETALLE_HOJA_SIN_APROBAR[hoja.estado])];
+    if (llegada.aPedir === 0) {
+      partes.push(parte('Pedido', aprobada ? 'listo' : 'falta', 'no hay nada que pedir'));
+      partes.push(parte('Llegada', aprobada ? 'listo' : 'falta', 'lo trae el paciente'));
+      return partes;
+    }
+    partes.push(hoja.pedido
+      ? parte('Pedido', 'listo', `pedido el ${R.formatearFechaHora(R.leerMomentoTexto(hoja.pedido.cuando))}, por ${describirMedio(hoja.pedido)}`)
+      : parte('Pedido', 'falta', 'todavía no se pide'));
+    // O4 de loop_015: la llegada dice cuánto llegó, sin repetir la fecha del pedido.
+    let detalleLlegada = 'nadie ha marcado que llegó';
+    if (llegada.todo) detalleLlegada = `llegó todo el ${fechaDeMomento(llegada.ultimaLlegada)}`;
+    else if (llegada.llegados > 0) detalleLlegada = `llegó ${llegada.llegados} de ${llegada.aPedir}`;
+    partes.push(parte('Llegada', llegada.todo ? 'listo' : 'falta', detalleLlegada));
+    return partes;
+  }
+
+  // ---------- Lista sin hoja revisada (catálogo 5.1 = no; decisión 4 de loop_017, decisión 9 de loop_018) ----------
+  // Se anota qué se pide, cuándo se pidió y si llegó; el estado de la revisión no cuenta: lo anotado se evalúa como
+  // una hoja aprobada (nada que pedir, falta pedir, pedido y llegada salen de calcularEstadoMateriales).
+  function calcularEstadoSinHoja(materiales) {
+    const hoja = obtenerHoja({ materiales });
+    if (!hoja || hoja.items.length === 0) return resultado('falta', 'falta anotar qué se pide');
+    return calcularEstadoMateriales({ hoja: Object.assign({}, hoja, { estado: 'aprobada' }) });
+  }
+
+  function calcularPartesSinHoja(materiales) {
+    const hoja = obtenerHoja({ materiales });
+    const anotado = Boolean(hoja && hoja.items.length);
+    const lista = anotado ? calcularPartesMateriales({ hoja: Object.assign({}, hoja, { estado: 'aprobada' }) }).slice(1)
+      : calcularPartesMateriales({ hoja: null }).slice(1);
+    return [Object.assign({ nombre: 'Lo que se pide' }, resultado(anotado ? 'listo' : 'falta', anotado ? 'anotado' : 'todavía no se anota')), ...lista];
+  }
+
+  function evaluarMateriales(materiales, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    return usaHoja
+      ? { estado: calcularEstadoMateriales(materiales), partes: calcularPartesMateriales(materiales) }
+      : { estado: calcularEstadoSinHoja(materiales), partes: calcularPartesSinHoja(materiales) };
+  }
+
+  function sePuedeEditarMateriales(hoja, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    const h = hoja || { estado: 'borrador', pedido: null };
+    return usaHoja ? sePuedeEditarHoja(h.estado) : !h.pedido;
+  }
+
+  // ---------- Constancia de llegada (catálogo 7.2) ----------
+  function validarConstanciaLlegada(texto, ajustes) {
+    const pide = exigirAjuste(ajustes, 'constanciaLlegada', 'siNo');
+    return pide && estaVacio(texto) ? 'Anote la constancia de llegada (hoja de recepción, hoja de ruta o guía): la pide el hospital.' : null;
+  }
+
+  // Lo que debe traer el paciente: se le dice en la llamada de confirmación (catálogo 5.4).
+  const listarLoQueTraeElPaciente = (hoja) => (hoja ? hoja.items.filter((m) => m.quienPone === 'paciente') : []);
+
+  // ---------- loop_019 (decisión 4): hoja de quien salió o se operó ----------
+  // Es de solo lectura: nadie cambia la hoja, el pedido ni la llegada de un caso cerrado. Nada se borra.
+  function esHojaDeSoloLectura(paciente) {
+    if (!paciente || typeof paciente !== 'object') throw new Error('Falta el paciente para saber si su hoja se puede cambiar');
+    return Boolean(paciente.operadoEl || paciente.salidaEl);
+  }
+
+  const COMO_QUEDO_HOJA = crearMapa({ borrador: 'en borrador', revision: 'en revisión', devuelta: 'devuelta' });
+
+  // Lo que faltaba en un caso cerrado ya no es un pendiente: deja el rojo «Falta» y pasa a un texto neutro que dice
+  // hasta dónde se llegó. Lo que sí pasó (Listo) se conserva tal cual.
+  function describirParteCerrada(parte, hoja) {
+    if (parte.estado !== 'falta') return parte;
+    const neutro = (detalle) => Object.assign({}, parte, { estado: 'neutro', palabra: null, detalle });
+    if (parte.nombre === 'Lo que se pide') return neutro('no se llegó a anotar');
+    if (parte.nombre === 'Hoja de materiales') {
+      return neutro(hoja ? `no se llegó a aprobar (quedó ${COMO_QUEDO_HOJA[hoja.estado] || 'sin aprobar'})` : 'no se llegó a armar');
+    }
+    const llegada = calcularLlegada(hoja);
+    // «No había nada que pedir» es solo para cuando todo lo traía el paciente; una hoja vacía no se llegó a pedir.
+    if (hoja && hoja.items.length > 0 && llegada.aPedir === 0) return neutro('no había nada que pedir');
+    if (parte.nombre === 'Pedido' || !hoja || !hoja.pedido) return neutro('no se llegó a pedir');
+    return neutro(llegada.llegados > 0 ? `llegó ${llegada.llegados} de ${llegada.aPedir}; el resto no se marcó` : 'no se marcó que llegara');
+  }
+
+  function evaluarMaterialesDePaciente(paciente, ajustes) {
+    const evaluado = evaluarMateriales(paciente.materiales, ajustes);
+    if (!esHojaDeSoloLectura(paciente)) return evaluado;
+    const hoja = obtenerHoja(paciente);
+    const cierre = paciente.operadoEl ? 'se operó' : 'salió de la lista';
+    const estado = evaluado.estado.estado === 'falta'
+      ? Object.assign({}, evaluado.estado, { estado: 'neutro', palabra: null, detalle: `${cierre}: la hoja queda como estaba` })
+      : evaluado.estado;
+    return { estado, partes: evaluado.partes.map((parte) => describirParteCerrada(parte, hoja)) };
+  }
+
+  // Cada renglón de la hoja: «paciente» (lo trae él) · «llego» · «falta» (pedido y sin llegar) · «sinPedir» ·
+  // «sinMarcar» (caso cerrado: se pidió y nadie marcó que llegara; va en neutro, no en rojo).
+  function calcularEstadoLlegadaMaterial(material, hoja, soloLectura) {
+    if (material.quienPone === 'paciente') return 'paciente';
+    if (!hoja || !hoja.pedido) return 'sinPedir';
+    if (material.llegoEl) return 'llego';
+    return soloLectura ? 'sinMarcar' : 'falta';
+  }
+
+  // ---------- loop_019 (decisión 5): quitar un renglón con el tacho y deshacerlo ----------
+  // No cambian lo que reciben: devuelven la lista nueva. Lo quitado guarda su lugar para volver a él.
+  function quitarMaterialDeHoja(items, idMaterial) {
+    const indice = items.findIndex((m) => m.id === idMaterial);
+    if (indice === -1) throw new Error(`El material ${idMaterial} no está en la hoja`);
+    return { items: items.filter((m) => m.id !== idMaterial), quitado: { material: items[indice], indice } };
+  }
+
+  function deshacerQuitarMaterial(items, quitado) {
+    if (!quitado || !quitado.material) throw new Error('No hay un material quitado que devolver');
+    if (items.some((m) => m.id === quitado.material.id)) throw new Error(`El material ${quitado.material.id} ya está en la hoja`);
+    const lugar = Math.min(quitado.indice, items.length);
+    return [...items.slice(0, lugar), quitado.material, ...items.slice(lugar)];
+  }
+
+  // ---------- loop_019, iteración 1 (hallazgos 1 y 2 de la revisión): el plazo del aviso «Deshacer» ----------
+  // Dura 8 s (decisión 5), pero no vence mientras el foco o el puntero estén dentro del aviso (WCAG 2.2.1, tiempo
+  // ajustable); al salir los dos, vuelve a contar el plazo entero. La vista solo ejecuta la acción que esto decide.
+  const DURACION_DESHACER_MS = 8000;
+
+  const crearPlazoDeshacer = () => ({ focoDentro: false, punteroDentro: false });
+  const estaPausado = (plazo) => plazo.focoDentro || plazo.punteroDentro;
+
+  // Devuelve el plazo nuevo y qué hacer con la cuenta: «pausar», «reanudar» (desde el plazo entero) o «seguir».
+  function actualizarPlazoDeshacer(plazo, presencia) {
+    if (!plazo || typeof plazo !== 'object') throw new Error('Falta el plazo del aviso «Deshacer»');
+    if (!presencia || typeof presencia.focoDentro !== 'boolean' || typeof presencia.punteroDentro !== 'boolean') {
+      throw new Error('Falta saber si el foco y el puntero están dentro del aviso');
+    }
+    const nuevo = { focoDentro: presencia.focoDentro, punteroDentro: presencia.punteroDentro };
+    const antes = estaPausado(plazo);
+    const ahora = estaPausado(nuevo);
+    let accion = 'seguir';
+    if (!antes && ahora) accion = 'pausar';
+    if (antes && !ahora) accion = 'reanudar';
+    return { plazo: nuevo, accion };
+  }
+
+  // Si el aviso se cierra con el foco dentro, el foco va al tacho que quedó en el lugar del renglón (o al anterior, si
+  // era el último); sin tachos, null: la vista lo manda al título de la sección.
+  function elegirFocoTrasCerrarAviso(indice, cantidadTachos) {
+    if (!Number.isInteger(indice) || indice < 0) throw new Error('El lugar del renglón quitado tiene que ser un entero desde 0');
+    if (!Number.isInteger(cantidadTachos) || cantidadTachos < 0) throw new Error('La cantidad de tachos tiene que ser un entero desde 0');
+    return cantidadTachos === 0 ? null : Math.min(indice, cantidadTachos - 1);
+  }
+
+  // ---------- loop_022 (decisiones 6 a 8; §1.5 y §5.5 de DISENO_TABLAS_REFERENCIA.md) ----------
+  // Plantillas: un nombre repetido no es error, es pregunta («¿la reemplaza?»).
+  const { esFirmaValida } = R; // la regla común de firma (M3 de la revisión)
+  const exigirFirma = (firma) => {
+    if (!esFirmaValida(firma)) throw new Error('Falta la firma: papel, nombre y cuándo');
+  };
+  const mismoNombre = (a, b) => R.normalizarTexto(a) === R.normalizarTexto(b);
+
+  function revisarNombrePlantilla(nombre, plantillas) {
+    if (estaVacio(nombre)) return { error: 'Escriba un nombre para la plantilla.', existente: null };
+    return { error: null, existente: (plantillas || []).find((p) => mismoNombre(p.nombre, nombre)) || null };
+  }
+
+  const numeroDeId = (id, prefijo) => (typeof id === 'string' && id.startsWith(prefijo) && /^\d+$/.test(id.slice(prefijo.length)) ? Number(id.slice(prefijo.length)) : 0);
+  const crearIdSiguiente = (lista, prefijo) => `${prefijo}${lista.reduce((mayor, x) => Math.max(mayor, numeroDeId(x.id, prefijo)), 0) + 1}`;
+  // Un renglón guarda su vínculo siempre (null si no tiene) cuando va a una plantilla nueva.
+  const copiarParaPlantillaNueva = (m) => Object.assign(copiarComoPlantilla(m), { materialId: m.materialId || null });
+
+  function guardarPlantilla(plantillas, datos, firma, reemplazar) {
+    const d = datos || {};
+    if (estaVacio(d.nombre)) throw new Error('Falta el nombre de la plantilla');
+    if (!Array.isArray(d.items) || d.items.length === 0) throw new Error('Una plantilla necesita al menos un material');
+    exigirFirma(firma);
+    const lista = plantillas || [];
+    const { existente } = revisarNombrePlantilla(d.nombre, lista);
+    if (existente && !reemplazar) throw new Error(`Ya hay una plantilla «${existente.nombre}»: confirme si la reemplaza`);
+    const contenido = { cirugia: d.cirugia, items: d.items.map(copiarParaPlantillaNueva), papel: firma.papel, nombreFirma: firma.nombre, cuando: firma.cuando };
+    if (existente) return lista.map((p) => (p === existente ? Object.assign({ id: p.id, nombre: p.nombre }, contenido) : p));
+    return [...lista, Object.assign({ id: crearIdSiguiente(lista, 'pl'), nombre: String(d.nombre).trim() }, contenido)];
+  }
+
+  // Renglones: la «foto» es el nombre (lo que se escribió) y el vínculo, el id del elemento de la tabla.
+  const PREFIJO_RENGLON = 'm';
+  const ESTADOS_PROPUESTA = crearMapa({ pendiente: 'Propuesto', aceptada: 'Aceptado', rechazada: 'Rechazado' });
+
+  function crearRenglonDesdeTabla(items, elemento) {
+    if (!elemento || estaVacio(elemento.id) || estaVacio(elemento.nombre)) throw new Error('Falta el material de la tabla');
+    if (elemento.estado === 'retirado') throw new Error(`«${elemento.nombre}» está retirado: no se ofrece para lo nuevo`);
+    return { id: crearIdSiguiente(items || [], PREFIJO_RENGLON), nombre: elemento.nombre, quienPone: elemento.quienPone, cantidad: 1, nota: '', llegoEl: null,
+      materialId: elemento.id, propuesta: null };
+  }
+
+  // propuestaPor: la firma de quien lo escribió si queda «propuesto» (postgradista); null si entra vinculado (titular).
+  function crearRenglonNuevo(items, datos, propuestaPor) {
+    const d = datos || {};
+    if (estaVacio(d.nombre)) throw new Error('Falta el nombre del material');
+    if (propuestaPor) exigirFirma(propuestaPor);
+    return {
+      id: crearIdSiguiente(items || [], PREFIJO_RENGLON), nombre: String(d.nombre).trim(), quienPone: d.quienPone, cantidad: convertirCantidad(d.cantidad),
+      nota: String(d.nota || '').trim(), llegoEl: null, materialId: null,
+      propuesta: propuestaPor ? { estado: 'pendiente', propuestaPor, resueltaPor: null } : null,
+    };
+  }
+
+  // Lo escrito en el campo «Cantidad» llega como texto: si es un entero, se guarda como número; si no, tal cual, para
+  // que validarRenglones diga el error.
+  const convertirCantidad = (valor) => (typeof valor === 'string' && /^\d+$/.test(valor.trim()) ? Number(valor.trim()) : valor);
+  const CAMPOS_RENGLON = Object.freeze(['nombre', 'quienPone', 'cantidad', 'nota']);
+
+  // Un renglón vinculado cuyo nombre ya no coincide con su elemento pierde el vínculo (§1.5). Sin la tabla, se compara
+  // con el nombre anterior.
+  function actualizarRenglon(items, id, cambios, visibles) {
+    const indice = (items || []).findIndex((m) => m.id === id);
+    if (indice === -1) throw new Error(`El material ${id} no está en la hoja`);
+    const antes = items[indice];
+    const despues = Object.assign({}, antes);
+    CAMPOS_RENGLON.filter((campo) => Object.hasOwn(cambios || {}, campo)).forEach((campo) => {
+      despues[campo] = campo === 'cantidad' ? convertirCantidad(cambios.cantidad) : cambios[campo];
+    });
+    if (despues.materialId && !mismoNombre(despues.nombre, antes.nombre)) {
+      const elemento = (visibles || []).find((e) => e.id === despues.materialId);
+      if (!elemento || !mismoNombre(despues.nombre, elemento.nombre)) despues.materialId = null;
+    }
+    return items.map((m, i) => (i === indice ? despues : m));
+  }
+
+  function validarRenglones(items, ajustes) {
+    const errores = {};
+    (items || []).forEach((m) => {
+      const e = validarMaterial(m, ajustes);
+      if (Object.keys(e).length) errores[m.id] = e;
+    });
+    return Object.keys(errores).length ? errores : null;
+  }
+
+  const describirNota = (nota) => (estaVacio(nota) ? 'sin nota' : `«${String(nota).trim()}»`);
+
+  // Lo que cambió entre dos versiones de la hoja, en una frase para la entrada del historial («Guardar borrador»).
+  function describirCambiosHoja(antes, despues) {
+    const previos = new Map((antes || []).map((m) => [m.id, m]));
+    const actuales = new Set((despues || []).map((m) => m.id));
+    const cambios = [];
+    const agregados = [];
+    (despues || []).forEach((m) => {
+      const p = previos.get(m.id);
+      if (!p) { agregados.push(`se agregó ${m.nombre} (${m.cantidad})`); return; }
+      if (String(p.cantidad) !== String(m.cantidad)) cambios.push(`cantidad de ${m.nombre}: ${p.cantidad} → ${m.cantidad}`);
+      if ((p.nota || '').trim() !== (m.nota || '').trim()) cambios.push(`nota de ${m.nombre}: ${describirNota(p.nota)} → ${describirNota(m.nota)}`);
+      if (p.nombre !== m.nombre) cambios.push(`«${p.nombre}» pasó a llamarse «${m.nombre}»`);
+      if (p.quienPone !== m.quienPone) cambios.push(`quién pone ${m.nombre}: ${QUIENES_PONEN[p.quienPone] || p.quienPone} → ${QUIENES_PONEN[m.quienPone] || m.quienPone}`);
+    });
+    const quitados = (antes || []).filter((m) => !actuales.has(m.id)).map((m) => `se quitó ${m.nombre}`);
+    return [...cambios, ...agregados, ...quitados].join('; ');
+  }
+
+  function esPropuestaValida(p) {
+    if (p === undefined || p === null) return true;
+    if (typeof p !== 'object' || Array.isArray(p) || !esClave(ESTADOS_PROPUESTA, p.estado) || !esFirmaValida(p.propuestaPor)) return false;
+    return p.estado === 'pendiente' ? p.resueltaPor === null : esFirmaValida(p.resueltaPor);
+  }
+
+  // Un renglón leído del guardado (H2 de loop_016): lo nuevo de loop_022 (vínculo y propuesta) se valida; lo demás, como
+  // en la versión 4, que no validaba los renglones (así un guardado viejo nunca se descarta por eso).
+  const esRenglonValido = (m) => Boolean(m) && typeof m === 'object' && !Array.isArray(m) && typeof m.id === 'string' && typeof m.nombre === 'string'
+    && esVinculoValido(m.materialId) && esPropuestaValida(m.propuesta);
+
+  const esPendiente = (m) => Boolean(m.propuesta) && m.propuesta.estado === 'pendiente';
+
+  function listarPropuestosPendientes(pacientes) {
+    return (pacientes || []).filter(sigueEnLista).flatMap((p) => {
+      const hoja = obtenerHoja(p);
+      return hoja ? hoja.items.filter(esPendiente).map((m) => ({ pacienteId: p.id, pacienteNombre: p.nombre, renglonId: m.id, nombre: m.nombre, propuestaPor: m.propuesta.propuestaPor })) : [];
+    });
+  }
+
+  const resolver = (m, estado, firma, materialId) => Object.assign({}, m, { materialId, propuesta: Object.assign({}, m.propuesta, { estado, resueltaPor: firma }) });
+
+  // Acepta todos los pendientes con ese nombre en la lista: el titular decide una vez por material, no por hoja.
+  function aceptarPropuesto(pacientes, nombre, elementoId, firma) {
+    exigirFirma(firma);
+    if (estaVacio(elementoId)) throw new Error('Falta el material de la tabla al que se vincula');
+    let aceptados = 0;
+    const nuevos = (pacientes || []).map((p) => {
+      const hoja = obtenerHoja(p);
+      if (!hoja || !sigueEnLista(p) || !hoja.items.some((m) => esPendiente(m) && mismoNombre(m.nombre, nombre))) return p;
+      const items = hoja.items.map((m) => {
+        if (!esPendiente(m) || !mismoNombre(m.nombre, nombre)) return m;
+        aceptados += 1;
+        return resolver(m, 'aceptada', firma, elementoId);
+      });
+      return Object.assign({}, p, { materiales: Object.assign({}, p.materiales, { hoja: Object.assign({}, hoja, { items }) }) });
+    });
+    if (aceptados === 0) throw new Error(`No hay ningún propuesto pendiente «${nombre}»`);
+    return nuevos;
+  }
+
+  function rechazarPropuesto(items, id, firma) {
+    exigirFirma(firma);
+    const renglon = (items || []).find((m) => m.id === id);
+    if (!renglon || !esPendiente(renglon)) throw new Error(`El material ${id} no es un propuesto pendiente`);
+    return items.map((m) => (m === renglon ? resolver(m, 'rechazada', firma, null) : m));
+  }
+
+  // ---------- loop_022, paso 4: la hoja se edita en memoria hasta «Guardar borrador» o «Enviar» (§3) ----------
+  // Comparación sin importar el orden de las claves de cada renglón (sí el orden de los renglones).
+  const ordenarClaves = (valor) => {
+    if (Array.isArray(valor)) return valor.map(ordenarClaves);
+    if (!valor || typeof valor !== 'object') return valor;
+    return Object.fromEntries(Object.keys(valor).sort().map((clave) => [clave, ordenarClaves(valor[clave])]));
+  };
+
+  const hayCambiosHoja = (antes, despues) => JSON.stringify(ordenarClaves(antes || [])) !== JSON.stringify(ordenarClaves(despues || []));
+
+  // «Corregir hoja»: una hoja enviada (en revisión o aprobada, sin pedir) vuelve a borrador y anota quién y cuándo.
+  function corregirHoja(hoja, permisos, firma) {
+    if (!hoja || typeof hoja !== 'object') throw new Error('Falta la hoja que se quiere corregir');
+    exigirFirma(firma);
+    const estado = transicionarHoja(hoja.estado, 'corregir', permisos, { pedida: Boolean(hoja.pedido) });
+    return Object.assign({}, hoja, { estado, aprobacion: null, correccion: Object.assign({}, firma) });
+  }
+
+  // Lo que se agregó desde una plantilla (ya revisado en la propuesta) entra al final, con ids que no chocan con la hoja
+  // guardada ni con la que se edita (un id que se reusara haría decir al historial que un material «pasó a llamarse» otro).
+  function agregarRenglonesDePlantilla(items, propuestos, otros) {
+    if (!Array.isArray(propuestos)) throw new Error('Falta la propuesta de la plantilla');
+    return propuestos.reduce((lista, m) => {
+      const id = crearIdSiguiente([...lista, ...(otros || [])], PREFIJO_RENGLON);
+      return [...lista, { id, nombre: m.nombre, quienPone: m.quienPone, cantidad: m.cantidad, nota: m.nota || '', llegoEl: null, materialId: m.materialId || null, propuesta: null }];
+    }, [...(items || [])]);
+  }
+
+  // Si el titular aceptó o rechazó un propuesto mientras la hoja se editaba, la edición recibe esa resolución (vínculo y
+  // firma) sin perder lo que se cambió. Un renglón renombrado en la edición ya no es el mismo propuesto.
+  function copiarResolucionPropuestos(edicion, guardados) {
+    return (edicion || []).map((m) => {
+      if (!esPendiente(m)) return m;
+      const g = (guardados || []).find((x) => x.id === m.id);
+      if (!g || !g.propuesta || g.propuesta.estado === 'pendiente' || !mismoNombre(g.nombre, m.nombre)) return m;
+      return Object.assign({}, m, { materialId: g.materialId, propuesta: g.propuesta });
+    });
+  }
+
+  const api = Object.freeze({
+    QUIENES_PONEN,
+    MEDIOS_PEDIDO,
+    ESTADOS_HOJA,
+    validarMaterial,
+    transicionarHoja,
+    sePuedeEditarHoja,
+    validarEnvioHoja,
+    validarMotivoDevolucion,
+    proponerDesdePlantilla,
+    validarNombrePlantilla,
+    crearPlantillaDesdeHoja,
+    ordenarPlantillas,
+    buscarLoPedidoLaUltimaVez,
+    validarPedido,
+    calcularLimitePedido,
+    listarPorPedirHoy,
+    calcularStockViejo,
+    buscarMismoMaterialMismoDia,
+    listarMaterialesCompartidosDelDia,
+    calcularLlegada,
+    calcularEstadoMateriales,
+    calcularPartesMateriales,
+    describirMedio,
+    listarLoQueTraeElPaciente,
+    esPlantillaValida,
+    evaluarMateriales,
+    sePuedeEditarMateriales,
+    validarConstanciaLlegada,
+    esHojaDeSoloLectura,
+    evaluarMaterialesDePaciente,
+    calcularEstadoLlegadaMaterial,
+    quitarMaterialDeHoja,
+    deshacerQuitarMaterial,
+    DURACION_DESHACER_MS,
+    crearPlazoDeshacer,
+    actualizarPlazoDeshacer,
+    elegirFocoTrasCerrarAviso,
+    ESTADOS_PROPUESTA,
+    revisarNombrePlantilla,
+    guardarPlantilla,
+    crearRenglonDesdeTabla,
+    crearRenglonNuevo,
+    actualizarRenglon,
+    validarRenglones,
+    describirCambiosHoja,
+    esRenglonValido,
+    listarPropuestosPendientes,
+    aceptarPropuesto,
+    rechazarPropuesto,
+    hayCambiosHoja,
+    corregirHoja,
+    agregarRenglonesDePlantilla,
+    copiarResolucionPropuestos,
+  });
+
+  raiz.QuiroMateriales = api;
+  if (enNode) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

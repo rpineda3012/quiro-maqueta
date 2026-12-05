@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista de espera · QUIRO (maqueta con datos inventados)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+
+<div class="marco" id="marco">
+  <!-- Barra superior: solo bajo 1024 px, donde la barra lateral se pliega -->
+  <header class="barra-movil">
+    <!-- loop_026: los íconos de línea del HTML fijo los pinta app.js desde iconos.js (data-icono-lucide) -->
+    <button type="button" class="boton boton--secundario boton-menu" id="boton-menu"
+            aria-expanded="false" aria-controls="barra-lateral">
+      <span data-icono-lucide="menu"></span>
+      Menú
+    </button>
+    <span class="marca marca--compacta">
+      <svg class="marca-simbolo" width="28" height="28" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="5" width="36" height="38" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M13 17.5 L18 22.5 L28 12.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 30 H34 M14 36.5 H27" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+      <span class="marca-palabra">QUIRO</span>
+    </span>
+    <!-- Con la barra lateral plegada, el contexto sigue a la vista en una línea (decisión 25 de loop_015) -->
+    <p class="contexto-movil" id="contexto-movil"></p>
+  </header>
+
+  <aside class="barra-lateral" id="barra-lateral" aria-label="Secciones de QUIRO">
+    <div class="barra-cabecera">
+      <span class="marca">
+        <svg class="marca-simbolo" width="28" height="28" viewBox="0 0 48 48" role="img" aria-label="QUIRO"><rect x="6" y="5" width="36" height="38" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M13 17.5 L18 22.5 L28 12.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 30 H34 M14 36.5 H27" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+        <span class="marca-palabra" aria-hidden="true">QUIRO</span>
+      </span>
+      <button type="button" class="boton boton--secundario boton-cerrar-menu" id="boton-cerrar-menu"><span data-icono-lucide="x"></span>Cerrar</button>
+    </div>
+
+    <div class="contexto" id="contexto">
+      <p class="contexto-servicio" data-contexto="servicio"></p>
+      <p class="contexto-lista" data-contexto="lista"></p>
+      <p class="contexto-hospital" data-contexto="hospital"></p>
+      <!-- Dos listas en dos hospitales (decisión 7 de loop_018): se cambia aquí, con el contexto a la vista -->
+      <div class="selector-lista">
+        <button type="button" class="boton boton--secundario boton-selector-lista" id="boton-selector-lista" aria-expanded="false" aria-controls="selector-lista-opciones">
+          <span data-icono-lucide="arrow-left-right"></span>
+          Cambiar de lista</button>
+        <ul class="selector-lista-opciones" id="selector-lista-opciones" aria-label="Sus listas" hidden></ul>
+      </div>
+    </div>
+
+    <nav aria-label="Secciones">
+      <h2 class="nav-titulo" id="nav-lista">La lista</h2>
+      <ul class="nav-lista" aria-labelledby="nav-lista">
+        <!-- loop_026 (M16): cada ícono del menú va en un círculo suave de 28 px -->
+        <li><a class="nav-item" href="#lista" data-pantalla="lista">
+          <span class="icono-circulo"><span data-icono-lucide="list"></span></span>
+          <span>Lista de espera</span></a></li>
+        <li><a class="nav-item" href="#anotar" data-pantalla="anotar">
+          <span class="icono-circulo"><span data-icono-lucide="user-plus"></span></span>
+          <span>Anotar paciente</span></a></li>
+        <li><a class="nav-item" href="#calendario" data-pantalla="calendario">
+          <span class="icono-circulo"><span data-icono-lucide="calendar"></span></span>
+          <span>Calendario</span></a></li>
+        <li><a class="nav-item" href="#medicion" data-pantalla="medicion">
+          <span class="icono-circulo"><span data-icono-lucide="chart-column"></span></span>
+          <span>Medición</span></a></li>
+        <!-- loop_018: el equipo y los ajustes de la lista abierta dejan de ser «próximamente» -->
+        <li><a class="nav-item" href="#equipo" data-pantalla="equipo">
+          <span class="icono-circulo"><span data-icono-lucide="users"></span></span>
+          <span>Equipo</span></a></li>
+        <li><a class="nav-item" href="#ajustes" data-pantalla="ajustes">
+          <span class="icono-circulo"><span data-icono-lucide="sliders-horizontal"></span></span>
+          <span>Ajustes</span></a></li>
+      </ul>
+    </nav>
+
+    <div class="persona">
+      <p>Sesión: <span id="persona-sesion"></span></p>
+      <a class="nav-item" href="#cuenta" data-pantalla="cuenta">
+        <span class="icono-circulo"><span data-icono-lucide="circle-user"></span></span>
+        <span>Mi cuenta</span></a>
+    </div>
+  </aside>
+
+  <div class="columna-principal">
+    <!-- Aviso de maqueta: «Ver como» y «Reiniciar maqueta» son ayudas de la maqueta, no de QUIRO (decisiones 10 y 17) -->
+    <div class="aviso-maqueta" role="region" aria-label="Aviso de maqueta">
+      <p class="aviso-maqueta-texto">
+        <span data-icono-lucide="info"></span>
+        <span><strong>Maqueta con datos inventados.</strong> <span class="aviso-maqueta-extra" id="aviso-guardado">Los cambios quedan en este navegador.</span></span>
+      </p>
+      <div class="aviso-maqueta-controles">
+        <span class="ver-como-titulo" id="ver-como-titulo">Ver como
+          <button type="button" class="ayuda" data-ayuda="verComo" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: ver como y reiniciar">?</button></span>
+        <div class="segmentado segmentado--chico" role="group" aria-labelledby="ver-como-titulo" id="ver-como">
+          <button type="button" class="segmento" data-papel="postgradista" aria-pressed="true">Postgradista</button>
+          <button type="button" class="segmento" data-papel="tratante" aria-pressed="false">Tratante</button>
+        </div>
+        <button type="button" class="boton boton--secundario" id="boton-reiniciar"><span data-icono-lucide="rotate-ccw"></span>Reiniciar maqueta</button>
+      </div>
+    </div>
+
+    <!-- Lista solo para mirar (decisión 4 de loop_018; D-9): se ve en todas las pantallas mientras dure -->
+    <div class="aviso-solo-mirar" id="aviso-solo-mirar" role="region" aria-label="Lista solo para mirar" hidden></div>
+
+    <main id="contenido" tabindex="-1">
+      <!-- ===================== Pantalla: Lista de espera ===================== -->
+      <section class="pantalla" id="pantalla-lista" data-pantalla="lista" aria-labelledby="titulo-lista">
+        <!-- Banda fija (decisión 16 de loop_015): no se desplaza; solo la lista de abajo se mueve.
+             D-81 (loop_026): tres tarjetas de sombra suave, una por renglón desde 1280 px; el orden del código es el orden
+             visual y el del foco. 1 · título, Pendientes/Operados/Salieron y «Anotar»; 2 · Orden y Mostrar (si no caben
+             juntos, Mostrar baja dentro de la tarjeta: lo decide vista_lista.js midiendo); 3 · avisos y resultado.
+             El buscador va en el encabezado de la tabla, junto a «Paciente». -->
+        <div class="banda banda--tarjetas" id="banda">
+          <div class="tarjeta tarjeta--titulo">
+            <h1 id="titulo-lista" tabindex="-1">Lista de espera</h1>
+            <div class="segmentado" role="group" aria-label="Pendientes u operados" id="desenlace">
+              <button type="button" class="segmento" data-desenlace="pendientes" aria-pressed="true">Pendientes <span class="cuenta" data-cuenta-desenlace="pendientes">0</span></button>
+              <button type="button" class="segmento" data-desenlace="operados" aria-pressed="false">Operados <span class="cuenta" data-cuenta-desenlace="operados">0</span></button>
+              <button type="button" class="segmento" data-desenlace="salidos" aria-pressed="false">Salieron <span class="cuenta" data-cuenta-desenlace="salidos">0</span></button>
+            </div>
+            <!-- Bajo 1440 px se ve «Anotar» y el lector lee «Anotar paciente» (loop_019: deja sitio a la búsqueda) -->
+            <a class="boton boton--principal boton-anotar" href="#anotar">
+              <span data-icono-lucide="user-plus"></span>
+              Anotar<span class="boton-anotar-extra"> paciente</span>
+            </a>
+          </div>
+          <div class="tarjeta tarjeta--filtros" id="tarjeta-filtros">
+            <div class="orden-bloque" id="bloque-orden">
+              <span class="filtro-titulo" id="orden-titulo">Orden
+                <button type="button" class="ayuda" data-ayuda="orden" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: el orden de la lista">?</button></span>
+              <div class="segmentado" role="group" aria-labelledby="orden-titulo" id="orden">
+                <button type="button" class="segmento" data-orden="antiguedad" aria-pressed="true">Del que más espera</button>
+                <button type="button" class="segmento" data-orden="listos" aria-pressed="false">Listos primero</button>
+              </div>
+            </div>
+            <div class="tarjeta-divisor" aria-hidden="true"></div>
+            <div class="filtro-bloque" id="bloque-estado">
+              <span class="filtro-titulo" id="filtro-titulo">Mostrar
+                <button type="button" class="ayuda" data-ayuda="estados" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: qué quiere decir cada estado">?</button>
+              </span>
+              <div class="segmentado" role="group" aria-labelledby="filtro-titulo" id="filtro">
+                <button type="button" class="segmento" data-filtro="todos" aria-pressed="true">Todos <span class="cuenta" data-cuenta="todos">0</span></button>
+                <button type="button" class="segmento" data-filtro="listo" aria-pressed="false"><span data-icono="listo"></span>Listos <span class="cuenta" data-cuenta="listo">0</span></button>
+                <button type="button" class="segmento" data-filtro="caduca" aria-pressed="false"><span data-icono="caduca"></span>Caduca pronto <span class="cuenta" data-cuenta="caduca">0</span></button>
+                <button type="button" class="segmento" data-filtro="falta" aria-pressed="false"><span data-icono="falta"></span>Falta algo <span class="cuenta" data-cuenta="falta">0</span></button>
+              </div>
+            </div>
+          </div>
+          <!-- Tarjeta 3 (loop_019, decisión 1): el aviso rojo de fechas sin desenlace, siempre a la vista; la franja que
+               abre los demás avisos (pedir, llamar, equipo y «sin novedades»), y el resultado de la búsqueda. -->
+          <div class="tarjeta tarjeta--avisos">
+            <div class="linea-avisos">
+              <div class="franja-avisos" id="franja-avisos" role="region" aria-label="Avisos de la lista" hidden></div>
+              <p id="resultado-busqueda" class="resultado" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Única región que se desplaza: la fila enfocada nunca queda bajo la banda ni bajo los títulos de columna
+             (WCAG 2.2, 2.4.11). -->
+        <section class="lista" id="lista" aria-label="Pacientes">
+          <!-- Lo que abre la franja o el aviso rojo: a quiénes (loop_017) y los avisos del equipo y del recordatorio (loop_018) -->
+          <div class="avisos-detalle" id="avisos-detalle" role="region" aria-label="Detalle de los avisos" hidden></div>
+          <!-- loop_019 (decisión 2): los títulos de columna van justo encima de la primera fila y quedan fijos al desplazar.
+               D-81: el buscador va en la celda «Paciente», sin rótulo visible (su nombre accesible es «Buscar paciente»);
+               en Operados y Salieron solo se ocultan las columnas de estado. -->
+          <div class="lista-encabezado" id="lista-encabezado">
+            <div class="col-paciente col-paciente--busqueda">
+              <span class="col-paciente-titulo">Paciente</span>
+              <div class="campo campo--busqueda" role="search" aria-label="Buscar paciente">
+                <label for="busqueda" class="visualmente-oculto">Buscar paciente</label>
+                <div class="campo-control">
+                  <span class="campo-icono" data-icono-lucide="search"></span>
+                  <!-- Duda 1 de loop_016 (loop_017): el ejemplo nombra la cirugía, que es lo que se ve en cada fila; el alcance
+                       completo (también el diagnóstico) lo lee el lector de pantalla. -->
+                  <input id="busqueda" type="search" autocomplete="off" placeholder="Nombre, cédula o cirugía" aria-describedby="busqueda-alcance resultado-busqueda">
+                  <span class="visualmente-oculto" id="busqueda-alcance">Encuentra por nombre, cédula, cirugía o diagnóstico.</span>
+                </div>
+              </div>
+            </div>
+            <span class="col-indicador">Chequeo
+              <button type="button" class="ayuda" data-ayuda="chequeo" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: chequeo antes de la cirugía">?</button></span>
+            <span class="col-indicador">Materiales
+              <button type="button" class="ayuda" data-ayuda="materiales" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: materiales">?</button></span>
+            <span class="col-indicador">Quirófano
+              <button type="button" class="ayuda" data-ayuda="quirofano" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: quirófano">?</button></span>
+          </div>
+          <div id="grupos"></div>
+          <div class="vacio" id="vacio" hidden>
+            <p class="vacio-texto" id="vacio-texto"></p>
+            <button type="button" class="boton boton--secundario" id="boton-limpiar"><span data-icono-lucide="funnel-x"></span>Mostrar todos los pacientes</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ===================== Pantalla: Anotar paciente (decisiones 2 a 7) ===================== -->
+      <section class="pantalla" id="pantalla-anotar" data-pantalla="anotar" aria-labelledby="titulo-anotar" hidden>
+        <div class="banda banda--tarjetas">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina">
+            <div>
+              <h1 id="titulo-anotar" tabindex="-1">Anotar paciente</h1>
+              <p class="nota-pagina">Se anota una sola vez. Todos los datos son obligatorios, salvo los marcados «opcional».</p>
+            </div>
+          </div>
+        </div>
+        <form class="formulario" id="form-paciente" novalidate aria-labelledby="titulo-anotar">
+          <div class="region-desplazable" id="anotar-cuerpo"></div>
+          <div class="pie-acciones">
+            <button type="button" class="boton boton--secundario" id="boton-cancelar-anotar">Cancelar</button>
+            <button type="submit" class="boton boton--principal" id="boton-guardar-anotar"><span data-icono-lucide="save"></span>Guardar paciente</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===================== Pantalla: Calendario del quirófano (decisión 14) ===================== -->
+      <section class="pantalla" id="pantalla-calendario" data-pantalla="calendario" aria-labelledby="titulo-calendario" hidden>
+        <div class="banda banda--tarjetas" id="banda-calendario"></div>
+        <div class="region-desplazable calendario-cuerpo" id="calendario-cuerpo"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Hoja de materiales de un paciente (loop_017, decisiones 2 a 8) ===================== -->
+      <section class="pantalla" id="pantalla-materiales" data-pantalla="materiales" aria-labelledby="titulo-materiales" hidden>
+        <div class="banda banda--tarjetas" id="banda-materiales"></div>
+        <div class="region-desplazable hoja-cuerpo" id="materiales-cuerpo"></div>
+        <div class="pie-acciones" id="materiales-pie"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Medición (loop_017, decisión 12) ===================== -->
+      <section class="pantalla" id="pantalla-medicion" data-pantalla="medicion" aria-labelledby="titulo-medicion" hidden>
+        <div class="banda banda--tarjetas" id="banda-medicion"></div>
+        <div class="region-desplazable medicion-cuerpo" id="medicion-cuerpo"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Equipo de la lista (loop_018, decisiones 3 a 6) ===================== -->
+      <section class="pantalla" id="pantalla-equipo" data-pantalla="equipo" aria-labelledby="titulo-equipo" hidden>
+        <div class="banda banda--tarjetas" id="banda-equipo"></div>
+        <div class="region-desplazable pagina-cuerpo" id="equipo-cuerpo"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Ajustes (loop_018, decisiones 8 a 12) ===================== -->
+      <section class="pantalla" id="pantalla-ajustes" data-pantalla="ajustes" aria-labelledby="titulo-ajustes" hidden>
+        <div class="banda banda--tarjetas" id="banda-ajustes"></div>
+        <div class="region-desplazable pagina-cuerpo" id="ajustes-cuerpo"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Mi cuenta (loop_018, decisiones 1 y 2) ===================== -->
+      <section class="pantalla" id="pantalla-cuenta" data-pantalla="cuenta" aria-labelledby="titulo-cuenta" hidden>
+        <div class="banda banda--tarjetas" id="banda-cuenta"></div>
+        <div class="region-desplazable pagina-cuerpo" id="cuenta-cuerpo"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="fondo-oscuro" id="fondo-menu" hidden></div>
+
+<!-- Ficha del paciente: diálogo lateral (modal) -->
+<div class="fondo-oscuro" id="fondo-ficha" hidden></div>
+<section class="ficha" id="ficha" role="dialog" aria-modal="true" aria-labelledby="ficha-titulo" tabindex="-1" hidden>
+  <div class="ficha-cabecera">
+    <div>
+      <p class="ficha-antetitulo">Ficha del paciente · datos inventados</p>
+      <h2 id="ficha-titulo"></h2>
+      <p class="ficha-identidad" id="ficha-identidad"></p>
+    </div>
+    <button type="button" class="boton boton--secundario" id="boton-cerrar-ficha">
+      <span data-icono-lucide="x"></span>
+      Cerrar
+    </button>
+  </div>
+  <div class="ficha-cuerpo" id="ficha-cuerpo"></div>
+</section>
+
+<!-- Confirmación de lo que no se deshace (autorizar, aprobar el mes, cerrar una fecha, sacar de la lista, reiniciar): diálogo modal -->
+<div class="fondo-oscuro fondo-oscuro--alto" id="fondo-confirmar" hidden></div>
+<section class="confirmar" id="confirmar" role="alertdialog" aria-modal="true" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto" hidden>
+  <h2 id="confirmar-titulo"></h2>
+  <p id="confirmar-texto"></p>
+  <div class="confirmar-detalle" id="confirmar-detalle"></div>
+  <div class="confirmar-acciones">
+    <button type="button" class="boton boton--secundario" id="boton-confirmar-no">Cancelar</button>
+    <button type="button" class="boton boton--principal" id="boton-confirmar-si"></button>
+  </div>
+</section>
+
+<!-- Panel de ayuda: diálogo no modal -->
+<section class="panel-ayuda" id="panel-ayuda" role="dialog" aria-labelledby="ayuda-titulo" tabindex="-1" hidden>
+  <div class="panel-ayuda-cabecera">
+    <h2 id="ayuda-titulo"></h2>
+    <button type="button" class="boton boton--secundario" id="boton-cerrar-ayuda"><span data-icono-lucide="x"></span>Cerrar</button>
+  </div>
+  <div class="panel-ayuda-cuerpo" id="ayuda-cuerpo"></div>
+</section>
+
+<!-- Avisos breves: la región existe siempre para que el lector de pantalla los anuncie -->
+<div class="zona-avisos" id="zona-avisos" role="status" aria-live="polite"></div>
+
+<script src="estado.js"></script>
+<script src="reglas.js"></script>
+<script src="materiales.js"></script>
+<script src="medicion.js"></script>
+<script src="ajustes.js"></script>
+<script src="equipo.js"></script>
+<script src="buscador_cie.js"></script>
+<script src="tablas_referencia.js"></script>
+<script src="plantillas_hospital.js"></script>
+<script src="lector_csv.js"></script>
+<script src="guardado.js"></script>
+<script src="datos.js"></script>
+<script src="iconos.js"></script>
+<script src="interfaz.js"></script>
+<script src="vista_lista.js"></script>
+<script src="vista_anotar.js"></script>
+<script src="vista_ficha.js"></script>
+<script src="vista_calendario.js"></script>
+<script src="vista_desenlace.js"></script>
+<script src="vista_llamada.js"></script>
+<script src="vista_materiales.js"></script>
+<script src="vista_medicion.js"></script>
+<script src="vista_cuenta.js"></script>
+<script src="vista_equipo.js"></script>
+<script src="vista_ajustes.js"></script>
+<script src="vista_plantillas.js"></script>
+<script src="vista_tablas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

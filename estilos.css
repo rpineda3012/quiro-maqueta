@@ -1,0 +1,1903 @@
+/* QUIRO · maqueta para computador, responsive (loop_015 a loop_022; rediseño de loop_026, D-76 y D-77).
+   Contrato: design-system/MASTER.md, design-system/pages/maqueta.md y DISENO_ESCRITORIO.md.
+   Los hex viven SOLO en :root; todo lo demás consume variables. */
+
+:root {
+  /* Paleta «Celeste alegre» (loop_026, DISENO_ESCRITORIO.md §15): cinco escalas OKLCH con la misma escalera de
+     luminosidad, tono 246,25°. Solo los pasos que se usan (§15.7.1); el hex es lo que se pinta y lo que mide el contraste;
+     el bloque @supports de abajo declara el mismo color en OKLCH (reconvierte exactamente a este hex). */
+  --azul-3: #E7F2FB;  --azul-4: #DCEAF7;  --azul-7: #598BB7;
+  --azul-9: #0776BD;  --azul-10: #005F9A; --azul-11: #00355A; --azul-12: #00213B;
+  --gris-1: #FCFEFF;  --gris-2: #F4F7FB;  --gris-6: #CFD3D6;  --gris-7: #80878D;
+  --gris-10: #565C61; --gris-12: #1B2025;
+  --verde-3: #E9F3EB; --verde-7: #62946B; --verde-9: #2A8644; --verde-11: #003F17;
+  --ambar-3: #F8EEE6; --ambar-7: #A77C52; --ambar-9: #A16000; --ambar-11: #4B2A00;
+  --rojo-3: #FFEBE8;  --rojo-7: #C4675E;  --rojo-9: #CA2C2B;  --rojo-11: #660006;
+  /* Acento: el celeste de la captura del dueño. Nunca texto, nunca relleno de control, nunca la única señal (§15.3);
+     solo en los selectores de la matriz cerrada §15.10 */
+  --acento: #05A6E6;
+
+  /* Papeles (§15.6) con los nombres de siempre como alias (§15.7.1) */
+  --primary: var(--azul-9);                  /* relleno, bordes y líneas de selección, logo; con texto blanco 4,78:1 */
+  --primary-texto: var(--azul-10);           /* texto azul sobre claro: el celeste no llega a 4,5:1 sobre fondo y tinte */
+  --primary-hover: var(--azul-10);
+  --primary-pulsado: var(--azul-11);
+  --primary-dark: var(--azul-11);
+  --primary-tint: var(--azul-3);
+  --primary-tint-pulsado: var(--azul-4);
+  --borde-informativo: var(--azul-7);
+  --surface: var(--gris-1);
+  --background: var(--gris-2);
+  --border: var(--gris-6);
+  --border-control: var(--gris-7);           /* borde de campos, menús y diálogos; contorno en hover (≥ 3:1) */
+  --foreground-muted: var(--gris-10);
+  --foreground: var(--gris-12);
+  /* Estados: color = ícono (paso 9) · -borde = borde de banda (7) · -bg = fondo (3) · -text = texto (11) */
+  --status-ready: var(--verde-9);    --status-ready-borde: var(--verde-7);    --status-ready-bg: var(--verde-3);    --status-ready-text: var(--verde-11);
+  --status-expiring: var(--ambar-9); --status-expiring-borde: var(--ambar-7); --status-expiring-bg: var(--ambar-3); --status-expiring-text: var(--ambar-11);
+  --status-missing: var(--rojo-9);   --status-missing-borde: var(--rojo-7);   --status-missing-bg: var(--rojo-3);   --status-missing-text: var(--rojo-11);
+
+  /* Tipografía */
+  --font-heading: "Noto Sans", Roboto, -apple-system, "SF Pro Text", "Segoe UI", Arial, sans-serif;
+  --font-body: "Noto Sans", Roboto, -apple-system, "SF Pro Text", "Segoe UI", Arial, sans-serif;
+  /* Escala de computador (loop_026, §2.1): base 14 px, nada bajo 12 px */
+  --texto-titulo: 22px;
+  --texto-seccion: 18px;
+  --texto-subtitulo: 16px;
+  --texto-normal: 14px;
+  --texto-secundario: 13px;
+  --texto-minimo: 12px;
+  --texto-cifra: 24px;
+  --texto-marca: 13px;               /* palabra del logo: ≈ 45 % del símbolo de 28 px (regla del logo) */
+
+  /* Espaciado (ritmo 4/8), radios, capas */
+  --space-xs: 4px;
+  --space-xs-sm: 6px;                /* separación ícono-texto de fila (§3.2) y dentro de etiquetas y avisos (loop_026, 2f) */
+  --space-sm: 8px;
+  --space-sm-md: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --relleno-pagina: 24px;            /* 32 px desde 1440 (ver al final) */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-boton: 10px;
+  --radius-pastilla: 999px;
+  --z-base: 0;
+  --z-raised: 10;
+  --z-dropdown: 20;
+  --z-overlay: 30;
+  --z-modal: 40;
+  --z-toast: 50;
+
+  /* Tamaños de la maqueta */
+  --alto-control: 32px;              /* botones, campos, píldoras, ítems de menú (loop_026; WCAG 2.2, 2.5.8) */
+  --objetivo-minimo: 24px;           /* piso de cualquier objetivo: el «?» y las casillas */
+  --icono-chico: 16px;
+  --trazo-icono-chico: 2px;          /* trazo en píxeles de pantalla (M15) */
+  --trazo-icono: 1.5px;
+  --circulo-icono-chico: 28px;       /* ícono en círculo suave (M16): barra lateral */
+  --fondo-circulo-icono: color-mix(in srgb, var(--acento) 15%, transparent);  /* círculo sobre claro (§15.3) */
+  --ancho-barra: 240px;
+  --ancho-ficha: 560px;
+  --ancho-ayuda: 360px;
+  --ancho-confirmar: 480px;
+  --ancho-contenido: 1600px;         /* tope del contenido a 1920 (§5) */
+  --ancho-minimo-nombre-plantilla: 16ch; /* piso de la columna «Nombre» de plantillas: «Colecistectomía» entera (H-QA4c-1) */
+  --alto-rotulo: 20px;               /* rótulo de campo: una línea de 13 px o el «?» de 20 px (loop_019, decisión 3) */
+  /* Títulos de columna fijos sobre la primera fila (loop_019, decisión 2). D-81: alojan el buscador de 32 px; 4 arriba
+     (justo el anillo de foco, medido entero con la lista quieta y desplazada) + 32 + 4 abajo */
+  --alto-encabezado-lista: 40px;
+  /* loop_025 (§12.9): fila de títulos fija de las tablas de referencia: 8 + una línea (o el «?» de 20) + 8 */
+  --alto-encabezado-tabla: 36px;
+  --foco: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary-dark);
+  --velo: color-mix(in srgb, var(--foreground) 45%, transparent);
+  --sombra-flotante: 0 4px 16px color-mix(in srgb, var(--foreground) 14%, transparent);
+  /* Tarjetas de cabecera (D-81): elevación leve, dos capas cortas y tenues (Material 3, «Elevation»); decorativa */
+  --sombra-tarjeta: 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 2px 6px color-mix(in srgb, var(--foreground) 5%, transparent);
+
+  /* Fondos con vida (loop_026, §13 con los colores de §15.5): degradado del cromo de navegación del paso 9 al 10;
+     las superficies de datos siguen claras */
+  --degradado-cromo: linear-gradient(180deg, var(--azul-9), var(--azul-10));
+  --texto-cromo: var(--surface);
+  --texto-cromo-secundario: var(--surface);  /* blanco pleno: al 85 % daba 3,91:1 arriba (§15.5) */
+  --banda-cromo: color-mix(in srgb, var(--azul-12) 20%, transparent);  /* marina: sube el blanco a 6,10:1 (§15.4) */
+  --borde-cromo: color-mix(in srgb, var(--surface) 50%, transparent);
+  --circulo-cromo: color-mix(in srgb, var(--acento) 35%, transparent);
+  --circulo-cromo-actual: var(--acento);
+  --icono-circulo-actual: var(--azul-12);
+  --ancho-barra-actual: 4px;                 /* barra blanca del ítem actual (§15.4) */
+  --foco-cromo: 0 0 0 2px var(--primary-dark), 0 0 0 4px var(--surface);
+  --degradado-pagina: linear-gradient(180deg, var(--background), color-mix(in srgb, var(--background) 85%, var(--border)));
+
+  /* Movimiento */
+  --duracion-color: 120ms;           /* hover: solo color, fondo y borde (M7) */
+  --duracion-micro: 150ms;
+  --duracion-panel: 200ms;
+  --curva-entrada: cubic-bezier(0.2, 0, 0, 1);
+
+  color-scheme: light;
+}
+
+/* Los mismos pasos en OKLCH (§15.2) donde el navegador lo entiende */
+@supports (color: oklch(0% 0 0)) {
+  :root {
+    --azul-3: oklch(0.9550 0.0168 246.25);  --azul-4: oklch(0.9300 0.0237 246.25);  --azul-7: oklch(0.6200 0.0866 246.25);
+    --azul-9: oklch(0.5489 0.1397 246.25);  --azul-10: oklch(0.4700 0.1215 246.25); --azul-11: oklch(0.3200 0.0827 246.25);
+    --azul-12: oklch(0.2400 0.0620 246.25);
+    --gris-1: oklch(0.9950 0.0020 246.25);  --gris-2: oklch(0.9750 0.0060 246.25);  --gris-6: oklch(0.8650 0.0060 246.25);
+    --gris-7: oklch(0.6200 0.0120 246.25);  --gris-10: oklch(0.4700 0.0120 246.25); --gris-12: oklch(0.2400 0.0120 246.25);
+    --verde-3: oklch(0.9550 0.0157 149.25); --verde-7: oklch(0.6200 0.0813 149.25); --verde-9: oklch(0.5489 0.1311 149.25);
+    --verde-11: oklch(0.3200 0.0897 149.25);
+    --ambar-3: oklch(0.9550 0.0152 65.30);  --ambar-7: oklch(0.6200 0.0786 65.30);  --ambar-9: oklch(0.5489 0.1228 65.30);
+    --ambar-11: oklch(0.3200 0.0716 65.30);
+    --rojo-3: oklch(0.9550 0.0223 26.72);   --rojo-7: oklch(0.6200 0.1201 26.72);   --rojo-9: oklch(0.5489 0.1937 26.72);
+    --rojo-11: oklch(0.3200 0.1303 26.72);
+    --acento: oklch(0.6849 0.1450 235.26);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background-color: var(--background);
+  background-image: var(--degradado-pagina); /* casi imperceptible: nunca azul detrás de datos (§13.2) */
+  color: var(--foreground);
+  font-family: var(--font-body);
+  font-size: var(--texto-normal);
+  line-height: 1.5;
+}
+
+h1, h2, h3 { font-family: var(--font-heading); font-weight: 700; color: var(--primary-dark); margin: 0; }
+h1 { font-size: var(--texto-titulo); line-height: 1.3; }
+h2 { font-size: var(--texto-seccion); line-height: 1.35; }
+h3 { font-size: var(--texto-subtitulo); line-height: 1.35; }
+p { margin: 0; }
+
+/* Íconos de línea (M15): sin relleno, del color del texto, trazo uniforme en píxeles de pantalla */
+.icono {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--trazo-icono-chico);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icono > * { vector-effect: non-scaling-stroke; }
+.icono--grande { stroke-width: var(--trazo-icono); }
+/* Ícono en círculo suave (M16): solo en la barra lateral y en accesos grandes, nunca en botones */
+.icono-circulo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--circulo-icono-chico);
+  height: var(--circulo-icono-chico);
+  border-radius: 50%;
+  background: var(--fondo-circulo-icono);
+}
+
+:focus { outline: none; }
+:focus-visible { box-shadow: var(--foco); border-radius: var(--radius-sm); }
+
+.visualmente-oculto {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Saltar al contenido ---------- */
+.saltar {
+  position: absolute;
+  left: var(--space-sm);
+  top: -100px;
+  z-index: var(--z-toast);
+  background: var(--surface);
+  color: var(--primary-texto);
+  padding: var(--space-sm) var(--space-md);
+  min-height: var(--alto-control);
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+/* Con cualquier foco, no solo :focus-visible: al dar la vuelta con Tab desde el final de una página larga, el navegador
+   puede no marcarlo como foco de teclado y quedaría fuera de la vista (matriz de loop_018, «Mi cuenta») */
+.saltar:focus, .saltar:focus-visible { top: var(--space-sm); }
+
+/* ---------- Marco: barra lateral + columna principal ---------- */
+/* Regiones fijas (decisiones 16 y 18): el marco ocupa justo la ventana y la página no se desplaza.
+   Solo se desplazan la lista de pacientes y, si hiciera falta, el cuerpo de la ficha. */
+.marco {
+  display: grid;
+  grid-template-columns: var(--ancho-barra) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.barra-movil { display: none; }
+.contexto-movil { display: none; }
+
+/* Cromo de navegación (loop_026, §13): degradado del azul de QUIRO, texto e íconos blancos */
+.barra-lateral {
+  min-height: 0;
+  overflow-y: auto; /* solo aparece en ventanas bajas: el contenido mide menos (verificado) */
+  background: var(--primary) var(--degradado-cromo);
+  color: var(--texto-cromo);
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm-md);
+}
+
+.barra-cabecera { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.boton.boton-cerrar-menu { display: none; }
+
+.marca { display: inline-flex; align-items: center; gap: var(--space-sm); padding: var(--space-xs); }
+.marca-simbolo { color: var(--primary); flex: none; }
+.marca-palabra {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--texto-marca);
+  letter-spacing: 0.06em;
+  color: var(--primary);
+}
+/* Logo en negativo sobre el cromo (MASTER, «Logo») */
+.barra-lateral .marca-simbolo, .barra-lateral .marca-palabra { color: var(--texto-cromo); }
+
+.contexto {
+  border-top: 1px solid var(--borde-cromo);
+  border-bottom: 1px solid var(--borde-cromo);
+  padding: var(--space-sm-md) var(--space-sm);
+  display: grid;
+  gap: 2px;
+}
+.contexto-servicio { font-weight: 700; color: var(--texto-cromo); }
+.contexto-lista,
+.contexto-hospital { font-size: var(--texto-secundario); color: var(--texto-cromo-secundario); }
+
+.nav-titulo {
+  font-size: var(--texto-minimo);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-cromo-secundario);
+  padding: 0 var(--space-sm);
+  margin: 0 0 var(--space-xs);
+}
+.nav-titulo:not(:first-child) { margin-top: var(--space-md); }
+.nav-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm-md);
+  min-height: var(--alto-control);
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-lg);
+  color: var(--texto-cromo);
+  text-decoration: none;
+  font-size: var(--texto-normal);
+  line-height: 1.3;
+  transition: background-color var(--duracion-color) ease-out;
+}
+.nav-item > span:not(.icono-circulo) { flex: 1 1 auto; min-width: 0; }
+.nav-item .icono-circulo { background: var(--circulo-cromo); }
+a.nav-item { cursor: pointer; }
+a.nav-item:hover { background: var(--banda-cromo); }
+.nav-item:focus-visible { box-shadow: var(--foco-cromo); background: var(--banda-cromo); border-radius: var(--radius-lg); }
+/* Ítem actual (§15.4): banda marina translúcida, barra interior blanca de 4 px y negrita (nunca solo color);
+   el círculo de acento sólido es adorno, no señal */
+.nav-item[aria-current="page"] {
+  background: var(--banda-cromo);
+  font-weight: 700;
+  box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo);
+}
+.nav-item[aria-current="page"]:focus-visible { box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo), var(--foco-cromo); }
+.nav-item[aria-current="page"] .icono-circulo { background: var(--circulo-cromo-actual); color: var(--icono-circulo-actual); }
+.nav-item[aria-disabled="true"] { color: var(--texto-cromo-secundario); cursor: default; }
+
+.persona {
+  margin-top: auto;
+  font-size: var(--texto-secundario);
+  color: var(--texto-cromo-secundario);
+  padding: 0 var(--space-sm);
+}
+
+/* ---------- Columna principal ---------- */
+.columna-principal { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Banda superior del aviso de maqueta: también cromo (§13.2) */
+.aviso-maqueta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) var(--relleno-pagina);
+  background: var(--primary) var(--degradado-cromo);
+  color: var(--texto-cromo);
+  font-size: var(--texto-secundario);
+}
+.aviso-maqueta-texto { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.aviso-maqueta-controles { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm) var(--space-sm-md); }
+.ver-como-titulo { display: inline-flex; align-items: center; font-weight: 700; }
+
+/* Piezas sobre el cromo (§13.3): contorno blanco translúcido, texto blanco, foco con anillo exterior blanco */
+:is(.barra-lateral, .aviso-maqueta, .barra-movil) .boton--secundario {
+  background: transparent;
+  border-color: var(--borde-cromo);
+  color: var(--texto-cromo);
+}
+:is(.barra-lateral, .aviso-maqueta, .barra-movil) .boton--secundario:hover:not(:disabled) { background: var(--banda-cromo); border-color: var(--borde-cromo); }
+:is(.barra-lateral, .aviso-maqueta, .barra-movil) :is(.boton, .segmento, .ayuda):focus-visible { box-shadow: var(--foco-cromo); }
+.aviso-maqueta .segmento { background: transparent; border-color: var(--borde-cromo); color: var(--texto-cromo); }
+.aviso-maqueta .segmento:hover:not([aria-pressed="true"]) { background: var(--banda-cromo); border-color: var(--borde-cromo); }
+.aviso-maqueta .segmento[aria-pressed="true"] { background: var(--surface); border-color: var(--surface); color: var(--primary-dark); }
+.aviso-maqueta .ayuda { background: transparent; border-color: var(--texto-cromo); color: var(--texto-cromo); }
+.aviso-maqueta .ayuda:hover:not([aria-expanded="true"]) { background: var(--banda-cromo); }
+.aviso-maqueta .ayuda[aria-expanded="true"] { background: var(--surface); color: var(--primary-dark); }
+@media (max-width: 1279px) {
+  .aviso-maqueta-extra:not(.aviso-maqueta-extra--alerta) { display: none; }
+}
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--relleno-pagina) var(--relleno-pagina) 0;
+  /* La consulta de contenedor vive aquí: la banda (títulos de columna) y la lista cambian juntas */
+  container-type: inline-size;
+  container-name: lista;
+}
+
+/* Cada pantalla ocupa el alto de main: banda fija arriba y una sola región que se desplaza */
+.pantalla { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: var(--ancho-contenido); display: flex; flex-direction: column; }
+.pantalla h1:focus-visible { box-shadow: var(--foco); }
+
+/* Banda fija: aviso de maqueta (arriba, fuera de main), título, búsqueda, filtro, conteo y títulos de columna */
+.banda {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+}
+main:focus-visible { box-shadow: none; }
+
+.cabecera-pagina {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+.cabecera-pagina > div { flex: 1 1 320px; min-width: 0; }
+.cabecera-pagina > .boton { flex: none; }
+
+/* ---------- Tarjetas de cabecera (D-81, loop_026; DISENO_ESCRITORIO.md §16) ---------- */
+/* Cada grupo de controles de arriba va en su tarjeta de sombra suave, una debajo de otra con poco aire. El prefijo
+   .banda gana a la banda compacta de las pantallas bajas. */
+.banda.banda--tarjetas { gap: var(--space-xs-sm); padding-bottom: var(--space-sm); }
+/* Renglón = control de 32 + 2 × 4 de relleno + 2 de borde = 42 px; relleno lateral 8 (proporción 1:2 con el vertical) */
+.tarjeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  min-width: 0;
+  /* Mismo alto aunque solo lleve texto (en «Operados» la de avisos trae solo el conteo) */
+  min-height: calc(var(--alto-control) + 2 * var(--space-xs) + 2px);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-tarjeta);
+}
+/* Una tarjeta sin nada visible (p. ej. «Operados» oculta Orden y Mostrar) no deja una caja vacía */
+.tarjeta:not(:has(> :not([hidden], .tarjeta-divisor))) { display: none; }
+.tarjeta--avisos:not(:has(.franja-avisos:not([hidden]), .resultado:not(:empty))) { display: none; }
+/* Si sus controles bajan de renglón (Ajustes a 768), el título queda a la altura del primero */
+.cabecera-pagina.tarjeta { align-items: flex-start; }
+
+/* Título de la pantalla con sus controles; lo que cierra el renglón (p. ej. «Anotar») va a la derecha */
+.tarjeta--titulo { padding-left: var(--space-sm-md); }
+.tarjeta--titulo > h1 { min-height: var(--alto-control); display: inline-flex; align-items: center; }
+.tarjeta--titulo > .segmentado { display: inline-flex; }
+.tarjeta--titulo > .boton-anotar { flex: none; margin-left: auto; }
+
+/* Lista · tarjeta 2: Orden y Mostrar en un renglón, con un divisor fino. Sin saltos: si no caben, vista_lista.js mide y
+   la apila (Orden arriba, Mostrar abajo, títulos en una columna y píldoras alineadas en otra, sin el divisor) */
+.tarjeta--filtros { flex-wrap: nowrap; gap: var(--space-sm); }
+.tarjeta--filtros > :is(.orden-bloque, .filtro-bloque) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-xs-sm); margin: 0; flex: none; }
+.tarjeta--filtros > .orden-bloque { margin-left: var(--space-xs); }
+.tarjeta--filtros .filtro-titulo { min-height: var(--alto-control); display: inline-flex; align-items: center; gap: var(--space-xs); }
+.tarjeta--filtros .segmentado { flex-wrap: nowrap; gap: var(--space-xs-sm); }
+/* Píldora con ícono: 8 px antes del ícono y 4 entre ícono y texto (Material 3, «Chips»: relleno inicial menor con ícono) */
+.tarjeta--filtros .segmento { padding: 0 var(--space-sm-md); }
+.tarjeta--filtros .segmento:has(.icono-estado) { padding-left: var(--space-sm); gap: var(--space-xs); }
+.tarjeta-divisor { align-self: stretch; width: 1px; margin: var(--space-xs) 0; background: var(--border); flex: none; }
+/* Los bloques no tienen papel ARIA: display: contents no le quita nada al lector */
+.tarjeta--filtros.tarjeta--apilada { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--space-xs) var(--space-sm); }
+.tarjeta--apilada > :is(.orden-bloque, .filtro-bloque) { display: contents; }
+.tarjeta--apilada .filtro-titulo { margin-left: var(--space-xs); }
+.tarjeta--apilada .segmentado { flex-wrap: wrap; }
+.tarjeta--apilada > .tarjeta-divisor { display: none; }
+
+/* Lista · tarjeta 3: el aviso rojo, «Avisos: …» y el conteo */
+.tarjeta--avisos > .linea-avisos { flex: 1 1 auto; min-width: 0; }
+.tarjeta--avisos .resultado { margin: 0; }
+
+/* Datos de la cabecera en renglones (hoja de materiales: identidad del paciente y estado) */
+.tarjeta--datos { flex-direction: column; align-items: flex-start; gap: var(--space-xs); padding: var(--space-sm) var(--space-sm-md); }
+
+/* Pestañas sobre el contenido (Tablas de referencia). H3-3 (loop_025): sin alto mínimo fijo. En .pagina-cuerpo (rejilla de
+   alto definido que se desplaza) la fila toma de base el min-height de la tarjeta y no crece cuando las píldoras bajan de
+   renglón; con «auto» la base es el contenido (píldora de 32 + relleno + borde = los mismos 42 px en un renglón). */
+.tarjeta--pestanas { justify-self: start; min-height: auto; }
+
+/* ---------- Botones (loop_026, §3.2): un dibujo más el texto ---------- */
+/* Contorno (= secundario; referencia del dueño): blanco, borde gris muy claro, radio 10 px, ícono y texto azules, peso 400.
+   Principal: píldora rellena azul. De fila: contorno compacto de 13 px. Terciario: solo texto (lo que queda sin ícono). */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: var(--alto-control);
+  min-width: var(--alto-control);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-boton);
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: var(--texto-normal);
+  font-weight: 400;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--duracion-color) ease-out, border-color var(--duracion-color) ease-out,
+    color var(--duracion-color) ease-out, transform var(--duracion-micro) ease-out;
+}
+.boton:active:not(:disabled) { transform: translateY(1px); }
+.boton:focus-visible { box-shadow: var(--foco); border-radius: var(--radius-boton); }
+
+.boton--principal { background: var(--primary); color: var(--surface); border-color: var(--primary); border-radius: var(--radius-pastilla); }
+.boton--principal:focus-visible { border-radius: var(--radius-pastilla); }
+.boton--principal:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.boton--principal:active:not(:disabled) { background: var(--primary-pulsado); border-color: var(--primary-pulsado); }
+
+.boton--secundario { background: var(--surface); color: var(--primary-texto); border-color: var(--border); }
+.boton--secundario:hover:not(:disabled) { background: var(--primary-tint); border-color: var(--border-control); }
+.boton--secundario:active:not(:disabled) { background: var(--primary-tint-pulsado); border-color: var(--border-control); }
+
+.boton--fila {
+  background: var(--surface);
+  color: var(--primary-texto);
+  border-color: var(--border);
+  padding: 0 var(--space-sm-md);
+  gap: var(--space-xs-sm);
+  font-size: var(--texto-secundario);
+  white-space: nowrap;
+}
+.boton--fila:hover:not(:disabled) { background: var(--primary-tint); border-color: var(--border-control); }
+.boton--fila:active:not(:disabled) { background: var(--primary-tint-pulsado); border-color: var(--border-control); }
+
+/* Excepción solo símbolo: «Más acciones» (⋮), 32 × 32, mismo lenguaje de contorno */
+.boton-icono {
+  width: var(--alto-control);
+  min-width: var(--alto-control);
+  padding: 0;
+  background: var(--surface);
+  color: var(--primary-texto);
+  border-color: var(--border);
+}
+.boton-icono:hover { background: var(--primary-tint); border-color: var(--border-control); }
+.boton-icono:active { background: var(--primary-tint-pulsado); border-color: var(--border-control); }
+.boton-icono[aria-expanded="true"] { background: var(--primary-tint); border-color: var(--primary); }
+
+.boton--terciario { background: transparent; color: var(--primary-texto); padding: 0 var(--space-sm); }
+.boton--terciario:hover:not(:disabled) { background: var(--primary-tint); }
+.boton--terciario:active:not(:disabled) { background: var(--primary-tint-pulsado); }
+
+.boton:disabled,
+.boton[aria-disabled="true"] {
+  background: var(--background);
+  color: var(--foreground-muted);
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+.boton--terciario:disabled { border-color: transparent; background: transparent; }
+.boton-nota { font-size: var(--texto-secundario); }
+
+.boton[aria-busy="true"] { cursor: progress; }
+.boton[aria-busy="true"] .boton-giro { animation: girar 800ms linear infinite; }
+
+@keyframes girar { to { transform: rotate(360deg); } }
+
+/* ---------- Ayuda «?» ---------- */
+.ayuda {
+  /* Círculo visible de 20 px; objetivo de 24 × 24 con el pseudo-elemento (WCAG 2.2, 2.5.8; loop_026 §5) */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--objetivo-minimo) - 4px);
+  height: calc(var(--objetivo-minimo) - 4px);
+  margin-left: var(--space-xs);
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--primary);
+  background: var(--surface);
+  color: var(--primary-texto);
+  font: inherit;
+  font-size: var(--texto-minimo);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color var(--duracion-color) ease-out, color var(--duracion-color) ease-out;
+}
+.ayuda::after {
+  /* El ::after absoluto parte de la caja de relleno (20 − 2 × 1 de borde = 18 px): −3 px por lado da 24 × 24 (QA paso 4) */
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.ayuda[aria-expanded="true"] { background: var(--primary); color: var(--surface); }
+.ayuda:focus-visible { border-radius: 50%; }
+.ayuda:hover:not([aria-expanded="true"]) { background: var(--primary-tint); }
+.ayuda:active:not([aria-expanded="true"]) { background: var(--primary-tint-pulsado); }
+
+/* ---------- Búsqueda y filtro ---------- */
+.campo { display: grid; gap: var(--space-xs); min-width: 0; }
+.campo label, .filtro-titulo { font-size: var(--texto-secundario); font-weight: 700; color: var(--foreground); }
+.campo-control { position: relative; }
+.campo-icono { position: absolute; left: var(--space-sm-md); top: 50%; transform: translateY(-50%); color: var(--foreground-muted); pointer-events: none; }
+.campo input {
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md) 0 calc(var(--space-sm-md) + var(--icono-chico) + var(--space-sm));
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+}
+.campo input::placeholder { color: var(--foreground-muted); opacity: 1; }
+.campo input:focus-visible { box-shadow: var(--foco); border-color: var(--primary-dark); }
+.campo input:disabled { background: var(--background); cursor: not-allowed; }
+
+.filtro-titulo { display: inline-flex; align-items: center; min-height: var(--alto-rotulo); }
+
+/* Píldoras de selección (loop_026, §3.2, segunda referencia del dueño): sin caja alrededor; la activa rellena azul con texto
+   blanco, las demás de contorno. Los íconos de estado van sobre un disco blanco dentro de la activa (nunca sobre azul). */
+.segmentado {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.segmento {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs-sm);
+  min-height: var(--alto-control);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pastilla);
+  background: var(--surface);
+  color: var(--primary-texto);
+  font: inherit;
+  font-size: var(--texto-normal);
+  font-weight: 400;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--duracion-color) ease-out, border-color var(--duracion-color) ease-out, color var(--duracion-color) ease-out;
+}
+.segmento .cuenta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 2ch;
+  text-align: right;
+}
+.segmento[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--surface);
+}
+.segmento[aria-pressed="true"] .icono-estado {
+  box-sizing: content-box;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.segmento:focus-visible { box-shadow: var(--foco); border-radius: var(--radius-pastilla); }
+.segmento:hover:not([aria-pressed="true"]) { background: var(--primary-tint); border-color: var(--border-control); }
+.segmento:active:not([aria-pressed="true"]) { background: var(--primary-tint-pulsado); border-color: var(--border-control); }
+.segmento[aria-pressed="true"]:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+/* Renglón 3 (loop_019, decisión 1): aviso rojo + franja de avisos + resultado de la búsqueda */
+/* Una sola línea en todos los anchos: si no cabe, el texto de cada botón parte en dos renglones (nunca se corta) */
+.linea-avisos { display: flex; align-items: center; gap: var(--space-xs) var(--space-md); }
+.franja-avisos { display: flex; align-items: stretch; gap: var(--space-sm); flex: 0 1 auto; min-width: 0; }
+.franja-avisos > * { flex: 0 1 auto; min-width: 0; }
+.resultado { font-size: var(--texto-secundario); color: var(--foreground); font-weight: 700; flex: 1 1 120px; min-width: 96px; }
+.nota-orden { font-size: var(--texto-minimo); color: var(--foreground-muted); display: inline-flex; align-items: center; flex-wrap: wrap; }
+
+/* ---------- Iconos de estado (fijos del MASTER) ---------- */
+.icono-estado { flex: none; display: block; }
+.icono-estado .icono-signo { fill: none; stroke: var(--surface); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.icono-estado .icono-punto { fill: var(--surface); }
+.icono-estado--listo .icono-forma { fill: var(--status-ready); }
+.icono-estado--caduca .icono-forma { fill: var(--status-expiring); stroke: var(--status-expiring); stroke-width: 1; stroke-linejoin: round; }
+.icono-estado--falta .icono-forma { fill: var(--status-missing); }
+
+/* ---------- Etiqueta de estado ---------- */
+/* Pastilla de estado (M10): radio pastilla, 2 × 8 px, ícono de 14 px y palabra de 12 px en negrita */
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs-sm);
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-pastilla);
+  font-size: var(--texto-minimo);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.etiqueta .icono-estado { width: calc(var(--icono-chico) - 2px); height: calc(var(--icono-chico) - 2px); }
+.etiqueta--listo { background: var(--status-ready-bg); color: var(--status-ready-text); }
+.etiqueta--caduca { background: var(--status-expiring-bg); color: var(--status-expiring-text); }
+.etiqueta--falta { background: var(--status-missing-bg); color: var(--status-missing-text); }
+
+/* ---------- Lista de pacientes ---------- */
+.lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Bloque contenedor de lo oculto visualmente con position:absolute (rótulos de indicador en filas):
+     sin esto, se ubican respecto de la ventana y alargan la página */
+  position: relative;
+  /* 4 px de aire para que el anillo de foco de las filas no se recorte en los bordes */
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: var(--space-xs) var(--space-xs) var(--space-lg);
+  /* El foco nunca queda bajo los títulos de columna fijos (WCAG 2.2, 2.4.11; loop_019) */
+  scroll-padding-block: calc(var(--alto-encabezado-lista) + var(--space-sm)) var(--space-sm);
+}
+.fila { scroll-margin-block: var(--space-sm); }
+
+/* Títulos de columna (loop_019, decisión 2): dentro de la región que se desplaza, justo encima de la primera fila,
+   y fijos arriba al desplazar. D-81: la celda «Paciente» aloja el buscador, así que el encabezado se ve en todos los
+   anchos; en tarjetas (lista < 640 px) solo queda el buscador, a todo el ancho. */
+.lista-encabezado {
+  position: sticky;
+  top: -4px; /* la lista tiene 4 px de relleno arriba (aire del foco): así las filas no asoman por encima */
+  z-index: var(--z-raised);
+  min-height: var(--alto-encabezado-lista);
+  margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-xs)) var(--space-sm);
+  padding: var(--space-xs);
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Buscador en la celda «Paciente» (D-81): sin rótulo visible; el nombre accesible es «Buscar paciente» (rótulo oculto) */
+.col-paciente--busqueda { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.col-paciente-titulo { flex: none; }
+.col-paciente--busqueda > .campo--busqueda { flex: 1 1 auto; min-width: 0; display: block; max-width: 420px; }
+/* El encabezado va en 13 px negrita gris; el campo conserva la letra base (14, normal, texto principal) */
+.col-paciente--busqueda input { font-size: var(--texto-normal); font-weight: 400; }
+/* H-QA4c-1: el botón de borrar del navegador reservaba ~16 px y, con la barra de Windows visible, cortaba el ejemplo a
+   1024 y 768. Esc y «Mostrar todos los pacientes» ya borran la búsqueda */
+#busqueda::-webkit-search-cancel-button { display: none; }
+/* Columna angosta (lista < 900 px): «Paciente» no cabe junto al campo sin cortar el ejemplo. El campo toma la celda
+   entera y el título queda solo para el lector; la columna la siguen nombrando el campo y los nombres en negrita.
+   Repite a propósito el patrón de .visualmente-oculto: esa clase fuerza position: absolute sin vuelta atrás y aquí el
+   título tiene que volver a verse desde 900 px (H3c-5) */
+@container lista (max-width: 899px) {
+  .col-paciente-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@container lista (max-width: 639px) {
+  .lista-encabezado > .col-indicador { display: none; }
+  .col-paciente--busqueda > .campo--busqueda { max-width: none; }
+}
+
+#grupos { display: grid; gap: var(--space-lg); }
+.grupo { display: grid; gap: var(--space-sm); }
+.grupo-titulo {
+  font-size: var(--texto-secundario);
+  font-weight: 700;
+  color: var(--primary-dark);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-sm);
+}
+.grupo-nota { font-size: var(--texto-minimo); font-weight: 400; color: var(--foreground-muted); }
+
+.filas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+
+/* Fila + «Más acciones»: dos botones hermanos (un botón no puede ir dentro de otro); «Más acciones» arriba a la derecha */
+.fila-contenedor { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-sm); }
+.fila-contenedor--sin-menu { grid-template-columns: minmax(0, 1fr); }
+.fila-menu-zona { position: relative; display: flex; padding-top: var(--space-sm); }
+/* Menú desplegable de la fila: cromo (§13.3) — degradado azul, ítems blancos, sombra flotante, sin borde */
+.menu-fila {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: var(--z-dropdown);
+  min-width: 220px;
+  padding: var(--space-xs);
+  background: var(--primary) var(--degradado-cromo);
+  color: var(--texto-cromo);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-flotante);
+  display: grid;
+  gap: 2px;
+  animation: entrar-arriba var(--duracion-panel) var(--curva-entrada);
+}
+.menu-fila-item {
+  /* loop_025 (O2): ícono y texto, como la misma acción en la ficha */
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--texto-cromo);
+  font: inherit;
+  font-size: var(--texto-normal);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duracion-color) ease-out;
+}
+.menu-fila-item:hover, .menu-fila-item:active { background: var(--banda-cromo); }
+.menu-fila-item:focus-visible { box-shadow: var(--foco-cromo); background: var(--banda-cromo); }
+
+/* Fila de paciente: tarjeta plana, borde fino, sin sombra (M3) */
+.fila {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm) var(--space-md);
+  width: 100%;
+  padding: var(--space-md);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: background-color var(--duracion-color) ease-out, border-color var(--duracion-color) ease-out;
+}
+.fila:focus-visible { box-shadow: var(--foco); border-radius: var(--radius-lg); }
+.fila:hover:not([aria-expanded="true"]) { border-color: var(--border-control); }
+.fila:active { background: var(--primary-tint-pulsado); }
+.fila[aria-expanded="true"] {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--acento);   /* adorno: la señal es el borde var(--primary) y el tinte (§15.3) */
+}
+.fila[aria-expanded="true"]:focus-visible { box-shadow: inset 3px 0 0 var(--acento), var(--foco); }
+
+.fila-paciente { grid-column: 1 / -1; display: grid; gap: 2px; min-width: 0; }
+.fila-nombre-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-md); }
+/* Un nombre o una cirugía sin espacios parte la palabra: no se monta sobre Chequeo ni desborda a 200 % (H-QA4c-4) */
+.fila-nombre { font-weight: 700; font-size: var(--texto-subtitulo); color: var(--foreground); overflow-wrap: anywhere; }
+.fila-espera { font-size: var(--texto-secundario); color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
+.fila-cedula { font-size: var(--texto-secundario); color: var(--foreground); font-variant-numeric: tabular-nums; }
+.fila-puesto { font-size: var(--texto-minimo); color: var(--primary-dark); font-weight: 700; }
+.fila--operado { grid-template-columns: minmax(0, 1fr); }
+.fila-desenlace { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-size: var(--texto-secundario); }
+.fila-cirugia { font-size: var(--texto-normal); color: var(--foreground); overflow-wrap: anywhere; }
+.fila-resumen { display: inline-flex; align-items: center; gap: var(--space-xs-sm); font-size: var(--texto-secundario); font-weight: 700; margin-top: 2px; }
+.fila-resumen--listo { color: var(--status-ready-text); }
+.fila-resumen--caduca { color: var(--status-expiring-text); }
+.fila-resumen--falta { color: var(--status-missing-text); }
+
+.indicador { display: grid; gap: var(--space-xs); align-content: start; justify-items: start; min-width: 0; }
+.indicador-nombre { font-size: var(--texto-minimo); color: var(--foreground-muted); font-weight: 700; }
+.indicador-detalle { font-size: var(--texto-minimo); color: var(--foreground-muted); line-height: 1.35; overflow-wrap: anywhere; }
+
+/* Computador (loop_026, §5): una sola fila de columnas cuando la lista mide 640 px o más (antes 680 y 840): nombre y
+   espera en una línea, cirugía en otra; sin la línea de resumen, que aquí repetiría las tres etiquetas. Bajo 640, tarjetas. */
+@container lista (min-width: 640px) {
+  .lista-encabezado {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--space-md);
+    /* deja el hueco de «Más acciones» para que las columnas coincidan con las filas */
+    padding: var(--space-xs) calc(var(--space-md) + var(--alto-control) + var(--space-sm)) var(--space-xs) var(--space-md);
+    font-size: var(--texto-secundario);
+    font-weight: 700;
+    color: var(--foreground-muted);
+  }
+  /* Operados y Salieron: sin columnas de estado, la misma rejilla que sus filas (el buscador sigue en «Paciente») */
+  .lista-encabezado:has(> .col-indicador[hidden]) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); padding-right: var(--space-md); }
+  .col-indicador { display: inline-flex; align-items: center; }
+  .fila {
+    grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-md);
+    padding: var(--space-sm-md) var(--space-md);
+  }
+  .fila-paciente { grid-column: auto; gap: 0; }
+  .fila-nombre-linea { justify-content: start; column-gap: var(--space-sm-md); }
+  .fila-nombre { font-size: var(--texto-normal); }
+  .fila-espera, .fila-cedula { font-size: var(--texto-secundario); }
+  .fila-cirugia { font-size: var(--texto-secundario); }
+  .fila-resumen { display: none; }
+  .indicador { gap: 2px; }
+  .indicador-nombre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fila--operado { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; }
+}
+
+/* ---------- Recordatorio de lista sin novedades (decisión 16) ---------- */
+.recordatorio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  padding: 2px var(--space-sm) 2px var(--space-md);
+  margin-bottom: var(--space-sm);
+  /* Tono informativo (como el aviso de maqueta), no el de un estado: nada vence (H3 de loop_016) */
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-left: 4px solid var(--borde-informativo);
+  border-radius: var(--radius-sm);
+}
+.recordatorio-texto { flex: 1 1 240px; display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); }
+
+.vacio {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/* ---------- Región desplazable de las pantallas nuevas (anotar, calendario, hoja, medición) ---------- */
+.region-desplazable {
+  /* Bloque contenedor de lo oculto visualmente (position: absolute): sin esto se ubica respecto de la
+     ventana y alarga la página (loop_017, como .lista en loop_015) */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: var(--space-xs) var(--space-xs) var(--space-lg);
+  scroll-padding-block: var(--space-md);
+}
+.nota-pagina { font-size: var(--texto-secundario); color: var(--foreground-muted); margin-top: var(--space-xs); }
+
+/* ---------- Formularios (decisión 7: error junto al campo y resumen arriba) ---------- */
+.formulario { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#anotar-cuerpo { display: grid; gap: var(--space-lg); align-content: start; max-width: 880px; }
+.grupo-campos {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.grupo-campos legend {
+  padding: 0 var(--space-xs);
+  font-weight: 700;
+  font-size: var(--texto-subtitulo);
+  color: var(--primary-dark);
+  display: inline-flex;
+  align-items: center;
+}
+.grupo-campos--interno { padding: var(--space-sm) var(--space-md) var(--space-md); background: var(--surface); }
+.grupo-campos--interno legend { font-size: var(--texto-normal); }
+/* Regla de formularios (loop_019, decisión 3): rótulo arriba (alto fijo de una línea), casilla y, debajo, la ayuda.
+   Las casillas de un mismo renglón arrancan a la misma altura (diferencia 0 px, medida en la matriz). */
+.rejilla-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
+.campo-form { display: grid; gap: var(--space-xs); align-content: start; min-width: 0; }
+.campo-rotulo { display: flex; align-items: center; flex-wrap: wrap; min-height: var(--alto-rotulo); }
+.campo-rotulo label { font-size: var(--texto-secundario); font-weight: 700; color: var(--foreground); }
+.rotulo-opcional { font-weight: 400; color: var(--foreground-muted); }
+.campo-pista { font-size: var(--texto-minimo); color: var(--foreground-muted); }
+.campo-form input,
+.campo-form select,
+.campo-form textarea {
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md);
+  border: 1px solid var(--foreground-muted);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--texto-normal);
+}
+.campo-form textarea { padding: var(--space-sm) var(--space-sm-md); resize: vertical; line-height: 1.4; }
+.campo-form select { cursor: pointer; }
+.campo-form .control-corto { max-width: 140px; }
+.campo-form input:focus-visible,
+.campo-form select:focus-visible,
+.campo-form textarea:focus-visible { box-shadow: var(--foco); border-color: var(--primary-dark); border-radius: var(--radius); }
+.campo-form [aria-invalid="true"] { border: 2px solid var(--status-missing); }
+.campo-lectura { font-size: var(--texto-minimo); color: var(--foreground); font-variant-numeric: tabular-nums; min-height: 0; }
+.campo-lectura:empty { display: none; }
+.campo-error { display: grid; gap: var(--space-sm); justify-items: start; }
+.campo-error-texto { display: flex; gap: var(--space-xs-sm); align-items: flex-start; font-size: var(--texto-secundario); font-weight: 700; color: var(--status-missing-text); }
+.campo-error-texto .icono-estado { margin-top: 2px; }
+.campo-cirugia { display: grid; gap: var(--space-sm); justify-items: start; }
+.campo-cirugia > .campo-form { width: 100%; max-width: 520px; }
+.tipo-local { display: grid; gap: var(--space-sm); width: 100%; max-width: 520px; padding: var(--space-md); border: 1px dashed var(--foreground-muted); border-radius: var(--radius); }
+.acciones-form, .acciones-bloque { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.pie-acciones {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0 var(--space-md);
+  border-top: 1px solid var(--border);
+}
+.resumen-errores {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--status-missing-bg);
+  color: var(--status-missing-text);
+  border-left: 4px solid var(--status-missing-borde);
+  border-radius: var(--radius-sm);
+}
+.resumen-errores:focus-visible { box-shadow: var(--foco); }
+.resumen-errores-titulo { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--texto-subtitulo); color: var(--status-missing-text); }
+.resumen-errores ul { margin: 0; padding-left: var(--space-lg); display: grid; gap: 0; }
+.resumen-errores a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alto-control);
+  color: var(--status-missing-text);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.formulario-ficha { display: grid; gap: var(--space-md); }
+/* Campo + botón en un renglón: el botón arranca a la altura de la casilla, no del pie de la ayuda (loop_019) */
+/* loop_022: elegir de la tabla o escribir otra; una casilla debajo de la otra (rótulos largos no desalinean) y el botón al pie */
+.agregar-autorizacion { display: grid; gap: var(--space-sm); justify-items: start; }
+.agregar-autorizacion .campo-form { width: 100%; }
+.lista-autorizaciones { display: grid; gap: var(--space-md); }
+.texto-bloque { font-size: var(--texto-secundario); color: var(--foreground); }
+.nota--accion { max-width: 460px; }
+
+/* ---------- Historial firmado (decisión 15) ---------- */
+.historial { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.historial-entrada { padding: var(--space-sm) 0 var(--space-sm) var(--space-md); border-left: 2px solid var(--border); }
+.historial-que { font-size: var(--texto-secundario); color: var(--foreground); }
+.historial-firma { font-size: var(--texto-minimo); color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- Calendario del quirófano (decisión 14) ---------- */
+#banda-calendario h1 { display: inline-flex; align-items: center; }
+/* D-81: «Anterior · mes · Siguiente» en su tarjeta, sobre la cuadrícula de días (no sobre toda la pantalla). Dos columnas
+   iguales a los lados dejan el nombre del mes en el centro exacto aunque «Anterior» y «Siguiente» midan distinto */
+.mes-barra { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-sm); }
+.mes-barra > :first-child { justify-self: end; }
+.mes-barra > :last-child { justify-self: start; }
+.mes-titulo { font-size: var(--texto-subtitulo); min-width: 9.5em; text-align: center; }
+/* Tarjeta del estado del mes: el texto arranca a la altura del título de la tarjeta de arriba */
+.mes-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-md); padding: var(--space-xs) var(--space-sm-md); }
+.mes-estado:focus-visible { box-shadow: var(--foco); }
+.mes-resumen { font-size: var(--texto-secundario); flex: 1 1 320px; }
+.calendario-cuerpo { padding-top: var(--space-xs); }
+.calendario-columnas { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.calendario-mes { display: grid; gap: var(--space-sm); min-width: 0; }
+.calendario-lado { display: grid; gap: var(--space-lg); min-width: 0; }
+.calendario { width: 100%; border-collapse: separate; border-spacing: var(--space-xs); table-layout: fixed; margin: calc(-1 * var(--space-xs)); width: calc(100% + 2 * var(--space-xs)); }
+.calendario th { font-size: var(--texto-secundario); font-weight: 700; color: var(--foreground-muted); text-align: left; padding: 0 var(--space-xs); }
+.calendario abbr { text-decoration: none; }
+.calendario td { padding: 0; vertical-align: top; height: 1px; }
+.dia {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-height: 76px;
+  padding: var(--space-xs-sm) var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dia:focus-visible { box-shadow: var(--foco); }
+.dia:active { background: var(--primary-tint); }
+.dia-numero { font-weight: 700; font-size: var(--texto-normal); font-variant-numeric: tabular-nums; }
+.dia-hoy { font-size: var(--texto-minimo); font-weight: 700; color: var(--primary-dark); }
+.dia-marca { font-size: var(--texto-minimo); font-weight: 700; color: var(--primary-dark); background: var(--primary-tint); padding: 0 var(--space-xs-sm); border-radius: var(--radius-sm); }
+.dia-cuenta { font-size: var(--texto-minimo); color: var(--foreground); }
+.dia-sin-aprobar { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--texto-minimo); color: var(--status-missing-text); }
+.dia--quirofano { border-color: var(--primary); }
+.dia--pasado { background: var(--background); color: var(--foreground-muted); }
+.dia--hoy { box-shadow: inset 0 0 0 1px var(--primary-dark); }
+.dia--elegido { background: var(--primary-tint); border-color: var(--primary); box-shadow: inset 4px 0 0 var(--acento); }
+.dia--elegido:focus-visible { box-shadow: inset 4px 0 0 var(--acento), var(--foco); }
+.detalle-dia, .fechas-mes-zona {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.detalle-titulo { font-size: var(--texto-subtitulo); }
+.detalle-titulo:focus-visible { box-shadow: var(--foco); }
+.dia-pacientes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.dia-paciente { display: grid; gap: 2px; justify-items: start; padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border); }
+.dia-paciente-nombre { font-weight: 700; padding: 0; }
+.dia-paciente-datos { font-size: var(--texto-minimo); color: var(--foreground-muted); }
+.dia-paciente-estados { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.fechas-mes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.fecha-mes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-md);
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: var(--space-xs-sm) var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--texto-secundario);
+  text-align: left;
+  cursor: pointer;
+}
+.fecha-mes[aria-current="true"] { background: var(--primary-tint); border-color: var(--primary); font-weight: 700; }
+.fecha-mes:focus-visible { box-shadow: var(--foco); }
+.fecha-mes-cuenta { color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
+.solo-apilado { justify-self: start; }
+@media (min-width: 1280px) {
+  .calendario-columnas { grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); }
+  .solo-apilado { display: none; }
+}
+
+/* ---------- Confirmación (diálogo modal centrado) ---------- */
+.fondo-oscuro--alto { z-index: var(--z-modal); }
+.confirmar {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-toast);
+  width: min(var(--ancho-confirmar), calc(100vw - var(--space-xl)));
+  max-height: calc(100vh - var(--space-xl));
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-flotante);
+  animation: aparecer var(--duracion-panel) ease-out;
+}
+.confirmar h2 { font-size: var(--texto-seccion); }
+.confirmar-detalle ul { margin: 0; padding-left: var(--space-lg); display: grid; gap: var(--space-xs); font-size: var(--texto-secundario); }
+.confirmar-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }
+
+/* ---------- Velo (fondo de diálogos y del menú) ---------- */
+.fondo-oscuro {
+  position: fixed;
+  inset: 0;
+  background: var(--velo);
+  z-index: var(--z-overlay);
+  animation: aparecer var(--duracion-panel) ease-out;
+}
+
+/* ---------- Ficha del paciente (diálogo lateral) ---------- */
+.ficha {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(var(--ancho-ficha), calc(100vw - var(--space-xl)));
+  z-index: var(--z-overlay);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--sombra-flotante);
+  display: flex;
+  flex-direction: column;
+  animation: entrar-derecha var(--duracion-panel) var(--curva-entrada);
+}
+.ficha:focus-visible { box-shadow: none; }
+.ficha-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-lg) var(--space-md);
+  border-bottom: 1px solid var(--border);
+}
+.ficha-antetitulo { font-size: var(--texto-minimo); color: var(--foreground-muted); margin-bottom: 2px; }
+/* Identidad del paciente siempre visible en la cabecera fija de la ficha (decisión 19) */
+.ficha-cabecera { flex: none; }
+.ficha-identidad { font-size: var(--texto-secundario); color: var(--foreground); margin-top: 2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* loop_025 (O3): un nombre largo sin espacios parte la palabra y nunca saca «Cerrar» de la cabecera */
+.ficha-cabecera > div { min-width: 0; }
+#ficha-titulo { overflow-wrap: anywhere; }
+#boton-cerrar-ficha { flex: none; }
+.ficha-cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-lg);
+  display: grid;
+  gap: var(--space-lg);
+  align-content: start;
+}
+
+.datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: 0; }
+.datos dt { color: var(--foreground-muted); font-size: var(--texto-secundario); }
+.datos dd { margin: 0; font-size: var(--texto-secundario); font-variant-numeric: tabular-nums; }
+
+/* ---------- Aviso (banda con borde izquierdo de estado) ---------- */
+.aviso {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  padding: var(--space-sm-md) var(--space-md);
+  border-radius: var(--radius-lg);
+  border-left: 4px solid;
+}
+.aviso .icono-estado { margin-top: 2px; }
+/* Avisos de estado (§14.3): fondo paso 3, borde paso 7, texto paso 11, ícono paso 8 */
+.aviso--listo { background: var(--status-ready-bg); color: var(--status-ready-text); border-color: var(--status-ready-borde); }
+.aviso--caduca { background: var(--status-expiring-bg); color: var(--status-expiring-text); border-color: var(--status-expiring-borde); }
+.aviso--falta { background: var(--status-missing-bg); color: var(--status-missing-text); border-color: var(--status-missing-borde); }
+.aviso-texto { font-size: var(--texto-normal); }
+
+.bloque-indicador { display: grid; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--border); }
+.bloque-indicador-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.bloque-indicador-titulo h3 { display: inline-flex; align-items: center; }
+.partes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.parte { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-md); align-items: center; }
+.parte-nombre { font-size: var(--texto-normal); }
+.parte-detalle { grid-column: 1 / -1; font-size: var(--texto-minimo); color: var(--foreground-muted); }
+/* Caso cerrado (loop_019, decisión 4): lo que faltaba ya no es un pendiente; texto neutro en vez de la etiqueta roja */
+.parte-neutra { font-size: var(--texto-secundario); color: var(--foreground-muted); text-align: right; }
+.nota { font-size: var(--texto-minimo); color: var(--foreground-muted); }
+
+/* ---------- Panel de ayuda (diálogo no modal) ---------- */
+.panel-ayuda {
+  position: fixed;
+  right: var(--space-md);
+  bottom: var(--space-md);
+  width: min(var(--ancho-ayuda), calc(100vw - var(--space-xl)));
+  max-height: calc(100vh - var(--space-xl));
+  overflow-y: auto;
+  z-index: var(--z-modal);
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-flotante);
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  animation: entrar-arriba var(--duracion-panel) var(--curva-entrada);
+}
+.panel-ayuda:focus-visible { box-shadow: var(--foco); }
+/* Con la ficha abierta y espacio a la izquierda, la ayuda va sobre el velo y no tapa la ficha */
+@media (min-width: 1024px) {
+  .ficha:not([hidden]) ~ .panel-ayuda { right: auto; left: var(--space-md); }
+}
+.aviso-lista { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: grid; gap: var(--space-xs); }
+.aviso-lista li { display: flex; gap: var(--space-sm); align-items: flex-start; font-size: var(--texto-normal); }
+.aviso-lista .icono-estado { margin-top: 2px; }
+.panel-ayuda-cabecera { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); margin-bottom: var(--space-sm); }
+.panel-ayuda h2 { font-size: var(--texto-subtitulo); }
+.panel-ayuda-cuerpo { display: grid; gap: var(--space-sm); font-size: var(--texto-normal); }
+.panel-ayuda-cuerpo ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: var(--space-sm); }
+.panel-ayuda-cuerpo li { display: flex; gap: var(--space-sm); align-items: flex-start; }
+.panel-ayuda-cuerpo li .icono-estado { margin-top: 2px; }
+
+/* ---------- Aviso breve (toast) ---------- */
+.zona-avisos:empty { display: none; }
+.aviso-breve {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-lg);
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  background: var(--foreground);
+  color: var(--surface);
+  padding: var(--space-sm-md) var(--space-md);
+  border-radius: var(--radius);
+  font-size: var(--texto-normal);
+  max-width: calc(100vw - var(--space-xl));
+  pointer-events: none; /* no bloquea clics debajo mientras dura (O5 de la revisión de loop_016) */
+  animation: aparecer var(--duracion-panel) ease-out;
+}
+/* Si abajo taparía lo que tiene el foco y no hay cómo subirlo, el aviso va arriba */
+.aviso-breve--arriba { bottom: auto; top: var(--space-lg); }
+
+/* ======================= loop_017: pasos 5 a 9 ======================= */
+
+/* ---------- Aviso informativo (no es un estado: tinte y borde del primario, icono «información») ---------- */
+.aviso-info {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  padding: var(--space-sm-md) var(--space-md);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-left: 4px solid var(--borde-informativo);
+  border-radius: var(--radius-lg);
+  font-size: var(--texto-secundario);
+}
+.aviso-info > .icono { margin-top: 0; }
+.aviso-info-texto { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); min-width: 0; }
+.aviso-info-texto .lista-simple { flex-basis: 100%; }
+.aviso-info--fijo { font-size: var(--texto-secundario); }
+.aviso.aviso-info { border-left-color: var(--borde-informativo); }
+.lista-simple { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.nota--info { color: var(--primary-dark); }
+
+/* ---------- Avisos de la lista: aviso rojo y franja (loop_017; loop_019, decisión 1) ---------- */
+.tarea {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs-sm);
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md);
+  border: 1px solid var(--borde-informativo);
+  border-radius: var(--radius-boton);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: var(--texto-secundario);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+/* Banda roja «Fechas que pasaron sin anotar qué pasó» (§14.3): fondo rojo 3, borde rojo 7, texto rojo 11, ícono rojo 8 */
+.tarea--falta { background: var(--status-missing-bg); color: var(--status-missing-text); border-color: var(--status-missing-borde); }
+.tarea[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+.tarea--falta[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--status-missing); }
+.tarea:focus-visible { box-shadow: var(--foco); }
+.tarea:active { transform: translateY(1px); }
+/* Franja delgada: un solo botón (patrón Disclosure) con las cifras de los avisos que abre */
+.franja {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs-sm);
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md);
+  /* Banda «Avisos» (§14.3): fondo azul 3, borde azul 7, texto azul 11 */
+  border: 1px solid var(--borde-informativo);
+  border-radius: var(--radius-boton);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: var(--texto-secundario);
+  text-align: left;
+  cursor: pointer;
+}
+.franja-titulo { font-weight: 700; flex: none; }
+.franja-cifras { min-width: 0; }
+.franja .icono { transition: transform var(--duracion-micro) ease-out; }
+.franja[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+.franja[aria-expanded="true"] .icono { transform: rotate(180deg); }
+.franja:focus-visible { box-shadow: var(--foco); }
+.franja:active { transform: translateY(1px); }
+/* Lo que abren: al inicio de la región que se desplaza, sobre los títulos de columna */
+.avisos-detalle {
+  display: grid;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  padding: var(--space-sm-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.avisos-detalle .recordatorio { margin-bottom: 0; }
+.aviso-grupo { display: grid; gap: 2px; }
+.aviso-grupo-titulo { display: flex; align-items: center; gap: var(--space-xs-sm); font-size: var(--texto-secundario); font-weight: 700; color: var(--primary-dark); }
+.aviso-grupo--falta .aviso-grupo-titulo { color: var(--status-missing-text); }
+.tarea-paciente { justify-content: flex-start; text-align: left; font-size: var(--texto-secundario); padding: 2px var(--space-sm); }
+
+/* ---------- Grupo de opciones (radios y casillas en una etiqueta de 32 px; loop_026, §5) ---------- */
+.grupo-opciones { margin: 0; padding: 0; border: 0; min-width: 0; }
+.grupo-opciones:focus-visible { box-shadow: var(--foco); }
+.grupo-opciones-leyenda { padding: 0; margin-bottom: var(--space-xs); min-height: var(--alto-rotulo); font-size: var(--texto-secundario); font-weight: 700; color: var(--foreground); }
+.grupo-opciones[aria-invalid="true"] .opciones { box-shadow: inset 0 0 0 2px var(--status-missing); border-radius: var(--radius); padding: 2px; }
+.opciones { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+.opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--alto-control);
+  padding: var(--space-xs) var(--space-sm-md);
+  border: 1px solid var(--foreground-muted);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: var(--texto-normal);
+  cursor: pointer;
+}
+.opcion input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--primary); cursor: pointer; }
+.opcion input:focus-visible { box-shadow: var(--foco); border-radius: var(--radius-sm); outline: none; }
+.opcion:has(input:checked) { background: var(--primary-tint); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); font-weight: 700; color: var(--primary-dark); }
+.opcion:active { background: var(--primary-tint); }
+.campos-motivo { display: grid; gap: var(--space-md); }
+
+/* ---------- Llamada: lo que hay que decirle, como lista de verificación ---------- */
+.guion:focus-visible { box-shadow: var(--foco); }
+.guion-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.opcion--guion { display: flex; align-items: flex-start; width: 100%; font-size: var(--texto-secundario); padding: var(--space-sm) var(--space-sm-md); }
+.opcion--guion input { margin-top: 1px; }
+.opcion--guion:has(input:checked) { font-weight: 400; }
+.guion-texto { display: block; }
+.guion-nota { display: block; font-size: var(--texto-minimo); font-weight: 700; color: var(--primary-dark); margin-top: 2px; }
+.linea-estado { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+
+/* ---------- Fechas anteriores en la ficha (nada se borra) ---------- */
+.fechas-anteriores { display: grid; gap: var(--space-xs); margin-top: var(--space-xs); }
+.subtitulo-bloque { font-size: var(--texto-secundario); font-weight: 700; color: var(--primary-dark); margin: 0; }
+.fechas-anteriores li { font-size: var(--texto-secundario); padding: var(--space-xs) 0 var(--space-xs) var(--space-sm); border-left: 2px solid var(--border); }
+
+/* ---------- Hoja de materiales ---------- */
+#banda-materiales h1, #banda-medicion h1 { display: inline-flex; align-items: center; }
+.hoja-identidad { font-size: var(--texto-secundario); color: var(--foreground); font-variant-numeric: tabular-nums; }
+.hoja-estado { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); font-size: var(--texto-secundario); }
+.hoja-estado-rotulo { font-weight: 700; }
+.hoja-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
+.hoja-cuerpo > * { max-width: 920px; }
+.hoja-avisos { display: grid; gap: var(--space-sm); }
+.hoja-seccion { display: grid; gap: var(--space-sm); padding: var(--space-lg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
+.hoja-seccion-titulo { font-size: var(--texto-subtitulo); display: inline-flex; align-items: center; flex-wrap: wrap; }
+.hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
+.hoja-propuesta { border: 2px solid var(--primary); }
+.materiales { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.material {
+  display: grid;
+  /* Cuarta columna: el tacho (loop_019, decisión 5); vacía si la hoja no se puede cambiar */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 2px var(--space-md);
+  align-items: center;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border);
+}
+.material:last-child { border-bottom: 0; }
+.material-nombre { font-weight: 700; }
+.material-dato { font-size: var(--texto-secundario); color: var(--foreground); }
+.material-llegada { grid-column: 1 / -1; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: var(--texto-secundario); }
+/* Botones de fila: 8 px entre ellos (§3.2) */
+.material-acciones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+/* «Quitar» del renglón (loop_019, decisión 5; loop_026: ícono y texto de fila), a la derecha del renglón */
+.material-quitar { grid-column: 4; grid-row: 1; display: flex; justify-content: flex-end; }
+/* Aviso «Se quitó <material>. Deshacer» en el lugar del renglón (el <li> lleva dentro la región role="status"); informa,
+   no es un estado */
+.material-quitado {
+  padding: 2px var(--space-sm);
+  margin: var(--space-xs) 0;
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-left: 4px solid var(--borde-informativo);
+  border-radius: var(--radius-sm);
+  font-size: var(--texto-secundario);
+}
+.material-quitado-estado { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+/* Caso cerrado (loop_019, decisión 4): lo que no se llegó a pedir o a marcar va en texto neutro, sin el rojo «Falta» */
+.material-neutro { color: var(--foreground-muted); }
+.pie-error { flex: 1 1 100%; }
+.pie-nota { flex: 1 1 240px; align-self: center; font-size: var(--texto-secundario); }
+#materiales-pie { align-items: center; }
+.pie-sin-guardar { flex: 1 1 120px; font-weight: 700; color: var(--primary-dark); }
+
+/* ---------- Hoja editable (loop_022, paso 4; §8 de DISENO_TABLAS_REFERENCIA.md) ---------- */
+/* Renglón editable: descripción · cantidad · medida o nota · quién lo pone, y el tacho. Cuatro columnas cuando la sección
+   tiene sitio; dos cuando no (consulta de contenedor: depende del ancho real de la sección, con o sin barra lateral). */
+.hoja-seccion--materiales { container-type: inline-size; }
+.material.material--editable { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-xs) var(--space-sm); padding: var(--space-md) 0; }
+.renglon-campos { display: grid; grid-template-columns: minmax(0, 1.7fr) 96px minmax(0, 1.5fr) minmax(0, 1.3fr); gap: var(--space-sm) var(--space-md); align-items: start; min-width: 0; }
+/* El tacho arranca a la altura de las casillas (regla «campo + botón» del MASTER), no del rótulo */
+.material--editable .material-quitar { grid-column: 2; grid-row: 1; padding-top: calc(var(--alto-rotulo) + var(--space-xs)); }
+@container (max-width: 639px) {
+  .renglon-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.renglon-marca { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); font-size: var(--texto-secundario); color: var(--foreground); }
+.renglon-marca-texto { flex: 1 1 260px; }
+.material-nuevo { padding: var(--space-md); border: 1px dashed var(--foreground-muted); border-radius: var(--radius); }
+.material-nuevo .subtitulo-bloque:focus-visible { box-shadow: var(--foco); }
+
+/* ---------- Combobox con lista (loop_022, paso 4; WAI-ARIA APG; §7): CIE y materiales ---------- */
+.campo-ancho { grid-column: 1 / -1; }
+.combobox-caja { position: relative; max-width: 520px; }
+.combobox-lista {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-dropdown);
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 2px solid var(--primary-dark);
+  border-radius: var(--radius);
+}
+.combobox-opcion {
+  display: grid;
+  gap: 0;
+  min-height: var(--alto-control);
+  padding: var(--space-xs-sm) var(--space-sm-md);
+  align-content: center;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.combobox-opcion-texto { font-weight: 700; color: var(--foreground); }
+.combobox-opcion-detalle { font-size: var(--texto-secundario); color: var(--foreground-muted); }
+/* La opción activa (aria-selected) se ve con tinte, borde interior y negrita: nunca solo con color */
+.combobox-opcion[aria-selected="true"] { background: var(--primary-tint); box-shadow: inset 4px 0 0 var(--primary); }
+.combobox-opcion[aria-selected="true"] .combobox-opcion-texto { color: var(--primary-dark); }
+.combobox-opcion:active { background: var(--primary-tint); }
+.combobox-opcion--nuevo { border-top: 1px solid var(--border); }
+.combobox-opcion--nuevo .combobox-opcion-texto { color: var(--primary-texto); }
+/* Lo que se anuncia (cuántos hay) solo lo lee el lector; «sin resultados» se ve además en pantalla */
+.combobox-estado:not([data-sin-resultados]) {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.combobox-estado[data-sin-resultados] { font-size: var(--texto-secundario); color: var(--foreground); overflow-wrap: anywhere; }
+/* Paso 6b (D6): lo escrito que se repite en un mensaje puede ser una palabra larga sin espacios: se corta, no desborda */
+#cie-resultado { overflow-wrap: anywhere; }
+.combobox-elegido { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-xs); font-size: var(--texto-secundario); }
+
+/* ---------- Propuestos por el equipo (Tablas de referencia › Materiales; loop_022, paso 4) ---------- */
+.propuestos { display: grid; gap: var(--space-sm); padding: var(--space-sm-md) var(--space-md); border: 1px dashed var(--border-control); border-radius: var(--radius-lg); }
+.propuestos .subtitulo-bloque:focus-visible { box-shadow: var(--foco); }
+.propuestos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.propuesto { display: grid; gap: 2px; padding: var(--space-sm) 0; border-bottom: 1px solid var(--border); }
+.propuesto:last-child { border-bottom: 0; }
+.propuesto-que { font-size: var(--texto-secundario); }
+
+/* ---------- Medición ---------- */
+.medicion-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
+/* columna mínima de 320 px: la entrada más larga de la leyenda (≈ 290 px) cabe en una línea en 768, 1024, 1280 y 1440 */
+.medidas { display: grid; gap: var(--space-md); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.medida { display: grid; gap: var(--space-sm); padding: var(--space-md); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
+.medida:first-child { grid-column: 1 / -1; }
+.medida-titulo { font-size: var(--texto-subtitulo); }
+.medida-cifra { font-family: var(--font-heading); font-size: var(--texto-cifra); font-weight: 700; color: var(--primary-dark); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.medida-explicacion { font-size: var(--texto-normal); }
+/* Barra partida en tramos (loop_019, decisión 6; iteración 1): HTML y CSS propios. El ancho de cada tramo es SIEMPRE su
+   parte exacta del total. La cifra va dentro solo si el tramo llega al umbral de medicion.js (decidirCifraDentro); la
+   leyenda de debajo nombra cada tramo con su color, su rótulo y su cifra (nunca solo color). */
+.barra { display: grid; gap: var(--space-xs); }
+.barra-tramos { display: flex; min-height: var(--alto-control); border: 1px solid var(--foreground-muted); border-radius: var(--radius); overflow: hidden; }
+.tramo {
+  flex: 0 0 calc(var(--ancho) * 1%);
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px var(--space-xs);
+  /* separador hacia dentro: no le quita ni le suma ancho al tramo */
+  box-shadow: inset -2px 0 0 var(--surface);
+  line-height: 1.2;
+}
+.tramo:last-child { box-shadow: none; }
+.tramo-cifra { font-weight: 700; font-size: var(--texto-normal); font-variant-numeric: tabular-nums; }
+.barra-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); font-size: var(--texto-secundario); }
+/* cada entrada es la muestra y UNA frase (rótulo, cifra y «de cada 100»): si no cabe, se dobla como texto, no en columnas */
+.barra-leyenda-item { display: flex; align-items: center; gap: var(--space-xs-sm); min-width: 0; }
+.barra-leyenda-texto { min-width: 0; }
+.barra-leyenda-muestra { flex: 0 0 auto; width: 16px; height: 16px; border: 1px solid var(--foreground-muted); border-radius: var(--radius-sm); }
+.barra-leyenda-cifra { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tramo--listo { background: var(--status-ready-bg); color: var(--status-ready-text); }
+.tramo--caduca { background: var(--status-expiring-bg); color: var(--status-expiring-text); }
+.tramo--falta { background: var(--status-missing-bg); color: var(--status-missing-text); }
+.tramo--neutro { background: var(--background); color: var(--foreground); }
+/* Marca de la meta (solo donde hay meta declarada, D-54): regla sobre la barra con una marca punteada que baja hasta el
+   borde de la barra en su lugar de la escala, y el texto de la meta a su lado (nunca encima de las cifras) */
+.barra-regla { position: relative; min-height: 22px; margin-bottom: calc(-1 * var(--space-xs)); }
+.barra-meta {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--meta) * 1%);
+  padding: 0 0 var(--space-xs) var(--space-xs-sm);
+  border-left: 2px dashed var(--foreground);
+  font-size: var(--texto-minimo);
+  font-weight: 700;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.barra-meta--derecha { transform: translateX(-100%); padding: 0 var(--space-xs-sm) var(--space-xs) 0; border-left: 0; border-right: 2px dashed var(--foreground); }
+.barra-ceros { font-size: var(--texto-minimo); color: var(--foreground); }
+.tabla-causas { border-collapse: collapse; width: 100%; font-size: var(--texto-secundario); }
+.tabla-causas caption { text-align: left; font-weight: 700; color: var(--primary-dark); padding-bottom: var(--space-xs); }
+.tabla-causas th, .tabla-causas td { text-align: left; padding: var(--space-xs-sm) var(--space-sm); border-bottom: 1px solid var(--border); vertical-align: top; }
+.tabla-causas thead th { color: var(--foreground-muted); }
+.tabla-causas tbody th { font-weight: 400; }
+.tabla-causas .cifra { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* «Anotar paciente» de la lista: bajo 1440 px se ve «Anotar» (loop_019: la búsqueda sube al primer renglón y necesita
+   el sitio); «paciente» queda para el lector de pantalla: el nombre accesible sigue siendo «Anotar paciente» (WCAG 2.5.3) */
+.boton-anotar { position: relative; }
+@media (max-width: 1439px) {
+  .boton-anotar-extra { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* O4 de loop_015/016: el botón interno de la fecha lleva el mismo anillo de foco que el resto de la maqueta */
+.campo-form input::-webkit-calendar-picker-indicator { cursor: pointer; border-radius: var(--radius-sm); }
+.campo-form input::-webkit-calendar-picker-indicator:focus-visible { box-shadow: var(--foco); outline: none; }
+
+/* ======================= loop_018: cuenta, equipo y ajustes ======================= */
+
+/* ---------- Selector de lista (decisión 7): botón que despliega las listas, dentro del contexto ---------- */
+.selector-lista { display: grid; gap: var(--space-xs); margin-top: 2px; }
+.boton.boton-selector-lista { justify-self: start; margin-top: var(--space-xs); font-size: var(--texto-secundario); padding: 0 var(--space-sm-md); gap: var(--space-xs-sm); }
+/* Opciones de «Cambiar de lista»: panel de opciones sobre el cromo (§13.3) */
+.selector-lista-opciones {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-xs);
+  display: grid;
+  gap: 2px;
+  background: var(--primary) var(--degradado-cromo);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-flotante);
+}
+.selector-lista-opcion {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: var(--space-xs) var(--space-sm);
+  text-align: left;
+  font: inherit;
+  color: var(--texto-cromo);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color var(--duracion-color) ease-out;
+}
+.selector-lista-opcion:hover, .selector-lista-opcion:active { background: var(--banda-cromo); }
+.selector-lista-opcion[aria-current="true"] { background: var(--banda-cromo); box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo); }
+.selector-lista-opcion:focus-visible { box-shadow: var(--foco-cromo); background: var(--banda-cromo); }
+.selector-lista-opcion[aria-current="true"]:focus-visible { box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo), var(--foco-cromo); }
+.selector-lista-nombre { font-size: var(--texto-secundario); font-weight: 700; color: var(--texto-cromo); }
+.selector-lista-opcion[aria-current="true"] .selector-lista-nombre { font-weight: 700; }
+.selector-lista-hospital { font-size: var(--texto-minimo); color: var(--texto-cromo-secundario); }
+
+/* «Mi cuenta» vive con la sesión, al pie de la barra (no suma un grupo nuevo: la barra cabe desde 700 px) */
+.persona { display: grid; gap: 2px; }
+.persona .nav-item { margin: 0 calc(-1 * var(--space-sm)); }
+
+/* ---------- Lista solo para mirar (decisión 4; D-9): aviso fijo bajo el aviso de maqueta ---------- */
+.aviso-solo-mirar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-xs-sm) var(--space-lg);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-bottom: 2px solid var(--borde-informativo);
+  font-size: var(--texto-secundario);
+}
+.aviso-solo-mirar-texto { flex: 1 1 320px; display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); }
+.aviso-solo-mirar-texto:focus-visible { box-shadow: var(--foco); }
+/* Lo que la pantalla del calendario y la lista ofrecen para escribir no se ve mientras la lista esté solo para
+   mirar (sus permisos ya están en falso; esto cubre los botones que el calendario no ata a un permiso). */
+[data-solo-mirar="true"] :is(.boton-anotar, .nav-item[data-pantalla="anotar"], #boton-agregar-tentativa, #boton-quitar-tentativa) { display: none; }
+[data-solo-mirar="true"] .mes-estado .nota--accion,
+[data-solo-mirar="true"] .detalle-dia .acciones-bloque + .nota { display: none; }
+
+/* ---------- Avisos del equipo en la lista y en «Equipo»: informan y no se cierran (se atienden) ---------- */
+.aviso-equipo { padding-top: var(--space-xs); padding-bottom: var(--space-xs); }
+.acciones-aviso { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); align-items: center; }
+.aviso-info .acciones-aviso { flex-basis: 100%; margin-top: var(--space-xs); }
+
+/* ---------- Páginas de cuenta, equipo y ajustes ---------- */
+#banda-equipo h1, #banda-ajustes h1, #banda-cuenta h1 { display: inline-flex; align-items: center; }
+.pagina-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
+.pagina-cuerpo > * { max-width: 920px; }
+.pagina-cuerpo h3 { font-size: var(--texto-normal); }
+.etiquetas-neutras { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); vertical-align: middle; }
+/* Etiqueta de papel: neutra, sin colores de estado (el papel no es un estado) */
+.etiqueta-neutra {
+  display: inline-block;
+  padding: 0 var(--space-xs-sm);
+  font-size: var(--texto-minimo);
+  font-weight: 400;
+  color: var(--foreground);
+  border: 1px solid var(--foreground-muted);
+  border-radius: var(--radius-sm);
+}
+.miembro-estado--terminaPronto, .miembro-estado--termino { font-weight: 700; color: var(--primary-dark); }
+.lista-acerca { margin: 0; padding-left: var(--space-lg); display: grid; gap: var(--space-sm); font-size: var(--texto-normal); }
+
+/* ---------- Ajustes: una tarjeta por ajuste ---------- */
+.ajustes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.ajuste { display: grid; gap: var(--space-xs); padding: var(--space-md) 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.ajuste:first-child { padding-top: 0; }
+.ajuste:last-child { border-bottom: 0; padding-bottom: 0; }
+.ajuste-titulo { font-size: var(--texto-normal); color: var(--foreground); scroll-margin-block: var(--space-md); }
+.ajuste-titulo:focus-visible { box-shadow: var(--foco); }
+.ajuste-numero { font-variant-numeric: tabular-nums; color: var(--primary-dark); }
+.ajuste-valor { font-size: var(--texto-normal); }
+.ajuste-rotulo { font-weight: 700; color: var(--foreground); }
+.ajuste-origen { color: var(--foreground-muted); font-size: var(--texto-secundario); }
+.ajuste-limite { font-size: var(--texto-secundario); display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); }
+.de-donde summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm);
+  margin-left: calc(-1 * var(--space-sm));
+  color: var(--primary-texto);
+  font-size: var(--texto-secundario);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.de-donde summary:focus-visible { box-shadow: var(--foco); }
+.de-donde summary:active { background: var(--primary-tint); }
+.de-donde[open] { display: grid; gap: var(--space-xs); }
+.pregunta-texto { font-size: var(--texto-normal); }
+.regia-resultado { font-size: var(--texto-normal); font-weight: 700; color: var(--primary-dark); }
+.regia-resultado:empty { display: none; }
+.cambio-ajuste--frenado .historial-que strong { color: var(--foreground); }
+
+/* ---------- Tablas de referencia (loop_022, paso 3; §8 de DISENO_TABLAS_REFERENCIA.md) ---------- */
+.interruptor-maqueta { display: grid; gap: var(--space-sm); justify-items: start; padding: var(--space-sm-md) var(--space-md); border: 1px dashed var(--border-control); border-radius: var(--radius-lg); }
+.interruptor-maqueta-rotulo { margin: 0; display: inline-flex; align-items: center; min-height: var(--alto-rotulo); font-size: var(--texto-secundario); font-weight: 700; }
+.interruptor-maqueta { justify-self: start; }
+.seccion-tabla { gap: var(--space-md); }
+/* loop_026 (§5): la tabla ocupa todo el ancho disponible (hasta el tope de 1600 px del contenido), no el de lectura */
+.pagina-cuerpo > .seccion-tabla { max-width: none; }
+.barra-tabla { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
+.tabla-ref-marco { min-width: 0; }
+.tabla-ref { border-collapse: collapse; width: 100%; font-size: var(--texto-secundario); }
+.tabla-ref caption { text-align: left; font-weight: 700; color: var(--primary-dark); padding-bottom: var(--space-xs); }
+/* M8: sin cebra, separador inferior de 1 px, cabecera 13 px gris en negrita sobre blanco, celdas de 8 × 12 px */
+.tabla-ref th, .tabla-ref td { text-align: left; padding: var(--space-sm) var(--space-sm-md); border-bottom: 1px solid var(--border); vertical-align: middle; overflow-wrap: anywhere; }
+/* loop_025 (§12.9): los títulos de columna quedan fijos arriba al bajar; con border-collapse el borde no viaja con la
+   celda fija, así que la línea inferior es una sombra interior */
+.tabla-ref thead th {
+  position: sticky;
+  /* H-QA4c-2: la región que se desplaza deja 4 px de aire arriba (foco); como .lista-encabezado, los títulos suben
+     ese relleno para que las filas no asomen en una franja sobre ellos */
+  top: calc(-1 * var(--space-xs));
+  z-index: var(--z-raised);
+  color: var(--foreground-muted);
+  font-weight: 700;
+  background: var(--surface);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--border);
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.tabla-ref thead th .ayuda { margin-left: var(--space-xs); vertical-align: middle; }
+/* El foco nunca queda debajo de la fila de títulos fija (WCAG 2.2, 2.4.11) */
+#ajustes-cuerpo { scroll-padding-top: calc(var(--alto-encabezado-tabla) + var(--space-sm)); }
+/* «Lo usan» sobre las tarjetas: solo bajo 900 px, cuando el encabezado está oculto */
+.solo-en-tarjetas { display: none; }
+/* Por qué una fila no tiene acciones: texto, no botón */
+.tabla-ref-motivo { display: inline-block; max-width: 40ch; font-size: var(--texto-secundario); font-weight: 400; color: var(--foreground-muted); white-space: normal; }
+.tabla-ref tbody th { font-weight: 700; }
+.tabla-ref tbody tr > :is(th, td) { transition: background-color var(--duracion-color) ease-out; }
+.tabla-ref tbody tr:not(.fila-borrada):hover > :is(th, td) { background: var(--background); }
+.tabla-ref .cifra { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla-ref-acciones { overflow-wrap: normal; }
+/* Botones de fila: 8 px entre sí, alineados a la derecha; si no caben, la celda parte en renglones de botones */
+.acciones-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
+.acciones-fila .boton { flex: none; white-space: nowrap; }
+.propuesto .acciones-fila { justify-content: flex-start; margin-top: var(--space-xs); }
+.resultado-renglon { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.tabla-ref-detalle { color: var(--foreground-muted); }
+.fila-retirada th, .fila-retirada td { background: var(--background); }
+.fila-borrada td { padding: 2px var(--space-sm); background: var(--primary-tint); color: var(--primary-dark); border-left: 4px solid var(--borde-informativo); }
+.historial-tabla .historial { margin-top: var(--space-sm); }
+.seccion-csv { border-style: dashed; border-color: var(--foreground-muted); }
+.csv-ejemplo { display: grid; gap: var(--space-xs); }
+.csv-ejemplo-texto { margin: 0; padding: var(--space-sm); background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--texto-secundario); white-space: pre-wrap; overflow-wrap: anywhere; }
+.seccion-csv input[type="file"] { padding: var(--space-sm); min-height: var(--alto-control); font: inherit; font-size: var(--texto-secundario); }
+.vista-previa-csv { display: grid; gap: var(--space-sm); min-width: 0; }
+.vista-previa-csv .subtitulo-bloque:focus-visible { box-shadow: var(--foco); }
+.csv-resumen { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tabla-csv td:last-child { min-width: 40%; }
+#form-tabla { gap: var(--space-md); }
+#form-tabla .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
+
+/* Bajo 900 px cada fila pasa a tarjeta con su rótulo visible: nunca desborda en 768 */
+@media (max-width: 899px) {
+  .tabla-ref, .tabla-ref tbody, .tabla-ref tr, .tabla-ref th, .tabla-ref td { display: block; width: 100%; }
+  .tabla-ref thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabla-ref caption { display: block; }
+  .tabla-ref tbody tr { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-xs) 0; margin-bottom: var(--space-sm); background: var(--surface); }
+  .tabla-ref th, .tabla-ref td { border-bottom: 0; display: grid; grid-template-columns: minmax(96px, 30%) minmax(0, 1fr); gap: var(--space-sm); align-items: center; }
+  .tabla-ref [data-rotulo]::before { content: attr(data-rotulo); color: var(--foreground-muted); font-weight: 400; font-size: var(--texto-minimo); }
+  .tabla-ref .cifra { text-align: left; }
+  .tabla-ref td:empty { display: none; }
+  .fila-borrada td { display: block; }
+  /* loop_025: el «?» de «Lo usan» del encabezado oculto sale del orden de Tab; su línea va sobre las tarjetas */
+  .tabla-ref thead .ayuda { visibility: hidden; }
+  .solo-en-tarjetas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin: 0 0 var(--space-sm); }
+}
+
+/* ---------- Plantillas por cirugía del hospital (loop_025; §12.13 de DISENO_TABLAS_REFERENCIA.md) ---------- */
+/* Filtros en su tarjeta de sombra suave (§16): Especialidad (píldoras), Cirugía y Buscar; si no caben, parten en renglones */
+.tarjeta--filtros-plantillas { align-items: flex-start; gap: var(--space-sm) var(--space-lg); padding: var(--space-sm) var(--space-sm-md); }
+.tarjeta--filtros-plantillas > .filtro-bloque { display: grid; gap: var(--space-xs); }
+.tarjeta--filtros-plantillas > .filtro-bloque .filtro-titulo { min-height: var(--alto-rotulo); font-size: var(--texto-secundario); font-weight: 700; margin: 0; }
+.tarjeta--filtros-plantillas > .campo-form { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.resultado-plantillas { margin: 0; font-weight: 700; color: var(--foreground); }
+.vacio-plantillas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.vacio-plantillas .texto-bloque { margin: 0; }
+.materiales-plantilla .lista-simple { margin: var(--space-xs) 0 0; padding-left: var(--space-lg); display: grid; gap: 2px; }
+/* H-QA4-4: con los materiales abiertos, las columnas no bajan de su palabra más larga («Traumatología» entera) */
+.tabla-plantillas th, .tabla-plantillas td { overflow-wrap: break-word; }
+/* H-QA4c-1: solo el nombre (hasta 120 letras sin espacios, formulario y CSV) se parte donde haga falta; con break-word la
+   columna crecía hasta la palabra entera y la tabla ensanchaba la región de Ajustes. El piso de ancho evita que, con
+   anywhere, la columna baje de las palabras de los nombres reales («Colecistectomía» a 1024 con los materiales abiertos) */
+.tabla-plantillas tbody th { overflow-wrap: anywhere; min-width: var(--ancho-minimo-nombre-plantilla); }
+/* Formulario en línea: ancho de lectura (§5 de DISENO_ESCRITORIO.md) y renglones que se acomodan al ancho de la sección */
+#form-plantilla-hospital { max-width: 920px; gap: var(--space-md); container-type: inline-size; }
+#form-plantilla-hospital .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
+.campo-cirugia-plantilla { display: grid; gap: var(--space-xs); min-width: 0; }
+.plantilla-materiales { display: grid; gap: var(--space-sm); min-width: 0; }
+.renglon-plantilla { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) 96px minmax(0, 1.5fr); gap: var(--space-sm) var(--space-md); align-items: start; min-width: 0; }
+.renglon-plantilla-nombre { display: grid; gap: var(--space-xs); min-width: 0; overflow-wrap: anywhere; }
+.renglon-plantilla-rotulo { display: flex; align-items: center; min-height: var(--alto-rotulo); font-size: var(--texto-secundario); color: var(--foreground-muted); }
+.renglon-plantilla-nombre strong { display: flex; align-items: center; min-height: var(--alto-control); }
+@container (max-width: 639px) {
+  .renglon-plantilla { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+/* Vista previa agrupada: un bloque por plantilla, con su resultado */
+.grupo-carga { display: grid; gap: var(--space-xs); padding-top: var(--space-sm); border-top: 1px solid var(--border); min-width: 0; }
+.grupo-carga-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin: 0; font-size: var(--texto-normal); min-width: 0; }
+/* H-QA4-7: un nombre largo sin espacios (lo acepta el lector) se parte antes que desbordar la vista previa */
+.grupo-carga-titulo > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* Buscar otra plantilla: el nombre en negrita */
+.combobox-opcion--plantilla .combobox-opcion-texto { font-weight: 700; }
+/* Ayuda «?» del CSV: columnas en orden, ejemplo y «Descargar plantilla» */
+.ayuda-subtitulo { margin: var(--space-xs) 0 0; font-size: var(--texto-normal); }
+.ayuda-columnas { margin: 0; padding-left: var(--space-lg); display: grid; gap: var(--space-xs); }
+/* H3-4: la regla de los li del panel (flexibles, para el ícono de estado) no va aquí: cada columna es un renglón numerado y
+   su nombre no se parte letra a letra */
+.ayuda-columnas li { display: list-item; }
+.ayuda-columnas code { font-weight: 700; }
+.panel-ayuda-cuerpo > .boton { justify-self: start; }
+
+/* ---------- O4 (loop_025): con la ayuda abierta, las regiones reservan abajo el alto del panel y el foco no queda detrás ---------- */
+[data-ayuda-abierta] :is(.lista, .region-desplazable, .ficha-cuerpo) {
+  padding-bottom: calc(var(--space-lg) + var(--alto-ayuda-abierta));
+  scroll-padding-bottom: calc(var(--space-md) + var(--alto-ayuda-abierta));
+}
+
+/* ---------- Movimiento ---------- */
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+@keyframes entrar-derecha { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes entrar-izquierda { from { transform: translateX(-32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes entrar-arriba { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Hover de las piezas sin regla propia de loop_026 ---------- */
+/* loop_026 (D-76): el hover vale con cualquier puntero, sin @media (hover: hover). Botones, píldoras, «?», filas, menús y
+   tablas lo llevan junto a su regla; aquí quedan, también sin media, las piezas que el rediseño no cambió de forma. */
+.boton--terciario:hover:not(:disabled) { text-decoration: underline; }
+.fecha-mes:hover:not([aria-current="true"]) { background: var(--primary-tint); }
+.dia:hover:not(.dia--elegido) { border-color: var(--primary-dark); }
+.tarea:hover:not([aria-expanded="true"]), .franja:hover:not([aria-expanded="true"]) { box-shadow: inset 0 0 0 1px var(--primary); }
+.tarea--falta:hover:not([aria-expanded="true"]) { box-shadow: inset 0 0 0 1px var(--status-missing); }
+.opcion:hover { border-color: var(--primary); }
+.resumen-errores a:hover { text-decoration-thickness: 2px; }
+.de-donde summary:hover { background: var(--primary-tint); text-decoration: underline; }
+.combobox-opcion:hover { background: var(--primary-tint); }
+
+/* ---------- Tablet vertical y menos de 1024 px: la barra lateral se pliega ---------- */
+@media (max-width: 1023px) {
+  .marco { grid-template-columns: minmax(0, 1fr); }
+  /* Barra superior bajo 1024 px: cromo (§13.2) */
+  .barra-movil {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--primary) var(--degradado-cromo);
+    color: var(--texto-cromo);
+  }
+  .barra-movil .marca-simbolo, .barra-movil .marca-palabra { color: var(--texto-cromo); }
+  /* Una línea de contexto junto al logo; si no cabe, baja de renglón: nunca se corta con «…» */
+  .contexto-movil {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--texto-secundario);
+    font-weight: 700;
+    color: var(--texto-cromo);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .marco { grid-template-rows: auto minmax(0, 1fr); }
+  .barra-lateral {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: auto;
+    width: min(320px, calc(100vw - var(--space-xl)));
+    z-index: var(--z-modal);
+    border-right: 1px solid var(--border);
+    display: none;
+  }
+  .barra-lateral[data-abierta="true"] { display: flex; animation: entrar-izquierda var(--duracion-panel) var(--curva-entrada); }
+  .boton.boton-cerrar-menu { display: inline-flex; }
+  :root { --relleno-pagina: var(--space-md); }
+  .aviso-solo-mirar { padding: var(--space-sm) var(--space-md); }
+  /* Píldoras algo más compactas para que búsqueda y filtro quepan en 768 */
+  .segmento { font-size: var(--texto-secundario); padding: 0 var(--space-sm-md); gap: var(--space-xs); }
+}
+
+/* Desde 1440: más margen alrededor del contenido (§2.2) */
+@media (min-width: 1440px) {
+  :root { --relleno-pagina: var(--space-xl); }
+}
+
+/* ---------- Banda compacta en pantallas bajas (decisión 17): tablet horizontal, laptop 720 ---------- */
+@media (max-height: 819px) {
+  /* loop_026: con la escala de 14 px el título ya no baja de tamaño ni las píldoras se comprimen; solo se ajusta el aire */
+  main { padding-top: var(--space-md); }
+  .banda { gap: var(--space-sm-md); padding-bottom: var(--space-sm); }
+  .cabecera-pagina { align-items: center; }
+  .cabecera-pagina > div { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-md); }
+  .aviso-maqueta { padding-top: var(--space-xs); padding-bottom: var(--space-xs); }
+}
+
+/* ---------- Ventanas muy bajas (< 600 px): la página vuelve a desplazarse entera ---------- */
+@media (max-height: 599px) {
+  .marco, .columna-principal { height: auto; overflow: visible; }
+  .marco { min-height: 100vh; }
+  main, .lista { overflow: visible; min-height: auto; }
+}
