@@ -1276,12 +1276,17 @@
   // Un paciente a medio anotar es de la lista abierta: al cambiar de lista se descarta, y se pregunta antes (WCAG 3.3.7).
   const hayPacienteAMedias = () => Object.values(vista.borradorAnotar || {}).some((v) => typeof v === 'string' && v.trim() !== '');
 
+  // H3 de loop_028: cada lista se nombra con su hospital (un tratante trabaja en varios). «Lista de…» → «lista de… (Hospital)».
+  function nombrarListaConHospital(lista) {
+    return `${lista.nombre.charAt(0).toLowerCase()}${lista.nombre.slice(1)} (${D.HOSPITALES[lista.hospitalId].nombre})`;
+  }
+
   function cambiarDeLista(id, origen) {
     if (!D.LISTAS.some((l) => l.id === id) || id === registro.listaActiva) return;
     if (hayPacienteAMedias()) {
       pedirConfirmacion({
         titulo: '¿Cambiar de lista?',
-        texto: `Tiene un paciente a medio anotar en la ${obtenerDefinicionLista().nombre.charAt(0).toLowerCase()}${obtenerDefinicionLista().nombre.slice(1)}. Si cambia de lista, lo escrito se descarta.`,
+        texto: `Tiene un paciente a medio anotar en la ${nombrarListaConHospital(obtenerDefinicionLista())}. Si pasa a la ${nombrarListaConHospital(obtenerDefinicionLista(id))}, lo escrito se descarta.`,
         accion: 'Cambiar de lista',
         alConfirmar: () => {
           vista.borradorAnotar = null;

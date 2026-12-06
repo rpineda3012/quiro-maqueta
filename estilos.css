@@ -1616,8 +1616,7 @@ main:focus-visible { box-shadow: none; }
 .persona { display: grid; gap: 2px; }
 .persona .nav-item { margin: 0 calc(-1 * var(--space-sm)); }
 
-/* ---------- Lista solo para mirar (decisión 4; D-9): aviso fijo bajo el aviso de maqueta ---------- */
-/* loop_028: el hospital de la lista abierta, a la vista en todas las pantallas */
+/* ---------- Hospital de la lista abierta (loop_028): franja a la vista en todas las pantallas ---------- */
 .hospital-actual {
   margin: 0;
   padding: var(--space-xs-sm) var(--relleno-pagina);
@@ -1629,6 +1628,7 @@ main:focus-visible { box-shadow: none; }
 }
 .hospital-actual strong { font-size: var(--texto-subtitulo); }
 
+/* ---------- Lista solo para mirar (decisión 4; D-9): aviso fijo bajo el aviso de maqueta ---------- */
 .aviso-solo-mirar {
   display: flex;
   flex-wrap: wrap;
