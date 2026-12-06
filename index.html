@@ -45,6 +45,8 @@
         <button type="button" class="boton boton--secundario boton-selector-lista" id="boton-selector-lista" aria-expanded="false" aria-controls="selector-lista-opciones">
           <span data-icono-lucide="arrow-left-right"></span>
           Cambiar de lista</button>
+        <!-- loop_027 (D-85): quién ve cada lista, al lado de donde se cambia -->
+        <button type="button" class="ayuda" data-ayuda="cambiarLista" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: quién ve cada lista">?</button>
         <ul class="selector-lista-opciones" id="selector-lista-opciones" aria-label="Sus listas" hidden></ul>
       </div>
     </div>
@@ -264,6 +266,8 @@
       <p class="ficha-antetitulo">Ficha del paciente · datos inventados</p>
       <h2 id="ficha-titulo"></h2>
       <p class="ficha-identidad" id="ficha-identidad"></p>
+      <!-- loop_027: la alergia en la cabecera fija (no se pierde al desplazar); la llena vista_ficha.js -->
+      <p class="ficha-alergia" id="ficha-alergia" hidden></p>
     </div>
     <button type="button" class="boton boton--secundario" id="boton-cerrar-ficha">
       <span data-icono-lucide="x"></span>
@@ -296,6 +300,9 @@
 
 <!-- Avisos breves: la región existe siempre para que el lector de pantalla los anuncie -->
 <div class="zona-avisos" id="zona-avisos" role="status" aria-live="polite"></div>
+
+<!-- loop_027: la hoja de materiales aprobada, para imprimir. Solo se ve al imprimir con «Imprimir hoja» (clase imprimiendo-hoja) -->
+<section class="hoja-impresion" id="hoja-impresion" aria-label="Hoja de materiales para imprimir"></section>
 
 <script src="estado.js"></script>
 <script src="reglas.js"></script>

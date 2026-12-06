@@ -77,15 +77,93 @@
       ]);
     }
 
+    // loop_027 (§3.5): primer bloque del cuerpo; todos los motivos (la fila muestra solo el primero).
+    function crearAvisoRiesgo(paciente) {
+      const riesgo = paciente.fechaEnRiesgo;
+      if (!riesgo || !riesgo.enRiesgo) return null;
+      return crearElemento('div', { clase: 'aviso aviso--falta aviso--riesgo' }, [
+        crearIcono('calendar-x', 20),
+        crearElemento('div', {}, [
+          // Paso 3b (H3-4): una fecha tentativa no se lee como confirmada (la hoja impresa ya lo aclara)
+          crearElemento('p', {}, [crearElemento('strong', { texto: 'Fecha en riesgo:' }),
+            ` ${paciente.quirofano.aprobada ? 'Tiene fecha de quirófano el ' : 'Tiene fecha tentativa de quirófano (sin aprobar) el '}${describirFecha(paciente.quirofano.fecha)} y algo puede hacer que la pierda:`]),
+          crearElemento('ul', { clase: 'aviso-lista', 'aria-label': 'Por qué está en riesgo' }, riesgo.motivos.map((motivo) => crearElemento('li', { texto: motivo }))),
+        ]),
+      ]);
+    }
+
+    // loop_027 (§4.3): teléfonos y alergia en los datos; «Modificar datos» cambia solo esos y las observaciones (D-5).
     function crearDatosFicha(paciente) {
+      if (vista.fichaModo === 'datos') return crearFormDatos();
       const filas = [
         ['Diagnóstico', paciente.diagnostico],
         ['Código CIE-10', describirCiePaciente(paciente)],
         ['En la lista desde', `${E.formatearFecha(paciente.ingresoFecha)} · espera ${E.describirTiempoEspera(paciente.ingresoHaceDias)}`],
         ['Lado (de esta lista)', paciente.lado || 'sin anotar'],
-        ['Observaciones (de esta lista)', paciente.observaciones || 'sin anotar'],
+        ['Teléfono del paciente', paciente.telefono || 'sin anotar'],
+        ['Teléfono de un familiar', paciente.telefonoFamiliar || 'sin anotar'],
+        ['Alérgico a', paciente.alergias || 'sin anotar'],
+        // Paso 3b (H-QA4-4): la clase conserva los saltos de línea que se escribieron
+        ['Observaciones (de esta lista)', paciente.observaciones || 'sin anotar', 'dato-observaciones'],
       ];
-      return crearElemento('dl', { clase: 'datos' }, filas.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }), crearElemento('dd', { texto: dd })]));
+      const puedeModificar = R.puedeModificarDatosPaciente(paciente, ctx.obtenerPermisos());
+      return crearElemento('div', { clase: 'datos-ficha' }, [
+        crearElemento('dl', { clase: 'datos' }, filas.flatMap(([dt, dd, clase]) => [crearElemento('dt', { texto: dt }), crearElemento('dd', { clase, texto: dd })])),
+        puedeModificar ? crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'pencil', texto: 'Modificar datos', atributos: { id: 'ficha-boton-datos' } })]) : null,
+      ]);
+    }
+
+    function crearBorradorDatos(paciente) {
+      return { pacienteId: paciente.id, telefono: paciente.telefono || '', telefonoFamiliar: paciente.telefonoFamiliar || '', alergias: paciente.alergias || '',
+        observaciones: paciente.observaciones || '' };
+    }
+
+    const ID_CAMPO_DATOS = Object.freeze({ telefono: 'dat-telefono', telefonoFamiliar: 'dat-telefono-familiar' });
+
+    function crearFormDatos() {
+      const b = vista.borradorDatos;
+      return crearElemento('form', { id: 'form-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Modificar datos del paciente' }, [
+        I.crearResumenErrores('datos-resumen'),
+        crearElemento('div', { clase: 'rejilla-campos' }, I.crearCamposTelefonos(ID_CAMPO_DATOS, b)),
+        I.crearCampoAlergias('dat-alergias', b.alergias),
+        crearCampo({ id: 'dat-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, atributos: { 'data-dato': 'observaciones' } }),
+        crearElemento('div', { clase: 'acciones-form' }, [
+          crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'boton-cancelar-datos', texto: 'Cancelar' }),
+          crearBotonIconoTexto({ icono: 'save', texto: 'Guardar datos', clase: 'boton--principal', atributos: { type: 'submit' } }),
+        ]),
+      ]);
+    }
+
+    function validarFormDatos() {
+      const errores = {};
+      Object.entries(R.validarDatosContacto(vista.borradorDatos)).forEach(([dato, mensaje]) => { errores[ID_CAMPO_DATOS[dato]] = mensaje; });
+      return errores;
+    }
+
+    const pintarErroresDatos = (errores) => I.pintarErroresFormulario($('form-datos'), vista.formularios.datos, errores);
+
+    function guardarDatos() {
+      vista.formularios.datos.enviado = true;
+      const errores = validarFormDatos();
+      pintarErroresDatos(errores);
+      if (Object.keys(errores).length > 0) {
+        I.pintarResumenErrores('datos-resumen', errores);
+        return;
+      }
+      const b = vista.borradorDatos;
+      const paciente = ctx.obtenerPaciente(b.pacienteId);
+      const permisos = ctx.obtenerPermisos();
+      // Paso 3d (H3c-1): si el paciente ya no admite cambios, el borrador se descarta sin tocarlo
+      if (!R.puedeModificarDatosPaciente(paciente, permisos)) {
+        cancelarModo(null);
+        return;
+      }
+      const cambios = R.aplicarDatosPaciente(paciente, b, permisos);
+      cambios.forEach((que) => ctx.firmar(paciente, que));
+      salirDeModo();
+      ctx.guardarYRepintar();
+      $('ficha-boton-datos').focus();
+      ctx.mostrarAvisoBreve(cambios.length ? `Se guardaron los datos de ${paciente.nombre}.` : 'No había cambios en los datos.');
     }
 
     function calcularLugar(paciente) {
@@ -118,8 +196,8 @@
       return crearBloque('chequeo', 'Chequeo', { tema: 'chequeo', nombre: 'chequeo antes de la cirugía' }, [
         crearElemento('ul', { clase: 'partes' }, partes),
         crearElemento('p', { clase: 'nota', texto: `Manda lo que vence primero. Aviso ${AJ.diasAvisoCaduca} días antes (valor de prueba).` }),
-        paciente.operadoEl || paciente.salidaEl || !permisos.anotarChequeo ? null
-          : crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'clipboard-check', texto: 'Anotar chequeo', atributos: { id: 'ficha-boton-chequeo' } })]),
+        R.puedeAnotarChequeo(paciente, permisos)
+          ? crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'clipboard-check', texto: 'Anotar chequeo', atributos: { id: 'ficha-boton-chequeo' } })]) : null,
       ]);
     }
 
@@ -245,6 +323,11 @@
       }
       const b = vista.borradorChequeo;
       const paciente = ctx.obtenerPaciente(b.pacienteId);
+      // Paso 3d (nota de H3c-1): igual que «Modificar datos», un paciente cerrado no recibe el chequeo del borrador
+      if (!R.puedeAnotarChequeo(paciente, ctx.obtenerPermisos())) {
+        cancelarModo(null);
+        return;
+      }
       const cambios = R.describirCambiosChequeo(paciente.chequeo, b, AJ);
       paciente.chequeo = {
         examenes: { tomadosEl: b.examenes.tomadosEl || null, venceEl: b.examenes.venceEl || null },
@@ -419,8 +502,11 @@
       nodos.fichaTitulo.textContent = paciente.nombre;
       // Dos identificadores y la cirugía en la cabecera fija: nunca se pierde de qué paciente es la ficha
       $('ficha-identidad').textContent = `Cédula ${paciente.cedula} (inventada) · ${paciente.edad} años · ${paciente.cirugiaEtiqueta}`;
+      // loop_027 (§4.4): la alergia en la cabecera fija; en blanco, no se ve nada
+      I.pintarAlergiaCabecera($('ficha-alergia'), paciente);
       // Los bloques que no aplican llegan como null: se filtran (replaceChildren pintaría «null»).
       nodos.fichaCuerpo.replaceChildren(...[
+        crearAvisoRiesgo(paciente),
         crearAvisoGeneral(paciente),
         crearDatosFicha(paciente),
         paciente.operadoEl || paciente.salidaEl ? null : crearBloqueLugar(paciente),
@@ -432,10 +518,16 @@
       ].filter(Boolean));
       nodos.fichaCuerpo.scrollTop = desplazamiento;
       if (vista.fichaModo === 'chequeo') pintarErroresChequeo(validarFormChequeo());
+      if (vista.fichaModo === 'datos') pintarErroresDatos(validarFormDatos());
     }
 
     function entrarEnModo(modo, enfocarId) {
       vista.fichaModo = modo;
+      // Paso 3b (H-QA4-5): como el chequeo, el borrador de «Modificar datos» del mismo paciente se retoma, no se pisa
+      if (modo === 'datos' && (!vista.borradorDatos || vista.borradorDatos.pacienteId !== vista.pacienteAbiertoId)) {
+        vista.borradorDatos = crearBorradorDatos(ctx.obtenerPaciente(vista.pacienteAbiertoId));
+        vista.formularios.datos = ctx.crearEstadoFormulario();
+      }
       if (modo === 'chequeo') {
         const paciente = ctx.obtenerPaciente(vista.pacienteAbiertoId);
         if (!vista.borradorChequeo || vista.borradorChequeo.pacienteId !== paciente.id) {
@@ -450,6 +542,7 @@
 
     function salirDeModo() {
       if (vista.fichaModo === 'chequeo') vista.borradorChequeo = null;
+      if (vista.fichaModo === 'datos') vista.borradorDatos = null;
       vista.fichaModo = null;
     }
 
@@ -575,7 +668,12 @@
       ctx.lista.cerrarMenuFila(false);
       focoPrevio.ficha = origen || document.activeElement;
       vista.pacienteAbiertoId = id;
-      vista.fichaModo = vista.borradorChequeo && vista.borradorChequeo.pacienteId === id ? 'chequeo' : null;
+      // Un borrador sin guardar de este paciente se retoma (WCAG 2.2, 3.3.7); el del chequeo tiene prioridad. Paso 3d
+      // (H3c-1): si el paciente ya salió, fue operado o la lista no deja editar, el borrador se descarta.
+      const elegido = R.elegirBorradorAlAbrir(paciente, ctx.obtenerPermisos(), { chequeo: vista.borradorChequeo, datos: vista.borradorDatos });
+      vista.borradorChequeo = elegido.chequeo;
+      vista.borradorDatos = elegido.datos;
+      vista.fichaModo = elegido.modo;
       nodos.fichaCuerpo.scrollTop = 0;
       pintar(paciente);
       nodos.fondoFicha.hidden = false;
@@ -593,7 +691,9 @@
       nodos.fondoFicha.hidden = true;
       I.fijarFondoInerte(ctx.FONDO_DE_LA_FICHA(), false);
       vista.pacienteAbiertoId = null;
-      if (vista.fichaModo !== 'chequeo') vista.fichaModo = null; // el borrador del chequeo se conserva (WCAG 2.2, 3.3.7)
+      // Los borradores del chequeo y de «Modificar datos» se conservan (WCAG 2.2, 3.3.7; paso 3b, H-QA4-5): abrir() los
+      // retoma. Los demás modos se cierran.
+      if (vista.fichaModo !== 'chequeo' && vista.fichaModo !== 'datos') vista.fichaModo = null;
       ctx.lista.marcarFilaAbierta();
       if (devolverFoco === false) return;
       const previo = focoPrevio.ficha && document.contains(focoPrevio.ficha) ? focoPrevio.ficha : null;
@@ -612,6 +712,8 @@
           },
           'ficha-boton-chequeo': () => entrarEnModo('chequeo', 'chq-ex-tomados'),
           'boton-cancelar-chequeo': () => cancelarModo('ficha-boton-chequeo'),
+          'ficha-boton-datos': () => entrarEnModo('datos', 'dat-telefono'),
+          'boton-cancelar-datos': () => cancelarModo('ficha-boton-datos'),
           'boton-agregar-autorizacion': agregarAutorizacionAlBorrador,
           'ficha-proponer': () => entrarEnModo('proponer', 'ficha-fecha'),
           'ficha-dar': () => entrarEnModo('dar', 'ficha-fecha'),
@@ -653,8 +755,19 @@
           I.pintarLecturaFecha(evento.target);
           if (vista.formularios.chequeo.tocados.has(evento.target.id) || vista.formularios.chequeo.enviado) pintarErroresChequeo(validarFormChequeo());
         }
+        // loop_027: «Modificar datos». Como en Anotar, el error se ve al dejar el campo o al guardar, no al escribir por primera vez.
+        if (evento.target.closest('#form-datos') && evento.target.dataset.dato && vista.borradorDatos) {
+          vista.borradorDatos[evento.target.dataset.dato] = evento.target.value;
+          vista.formularios.datos.editados.add(evento.target.id);
+          if (vista.formularios.datos.tocados.has(evento.target.id) || vista.formularios.datos.enviado) pintarErroresDatos(validarFormDatos());
+        }
       });
       nodos.ficha.addEventListener('focusout', (evento) => {
+        if (evento.target.closest('#form-datos') && vista.formularios.datos.editados.has(evento.target.id)) {
+          vista.formularios.datos.tocados.add(evento.target.id);
+          pintarErroresDatos(validarFormDatos());
+          return;
+        }
         if (!evento.target.closest('#form-chequeo') || !evento.target.closest('[data-campo]')) return;
         if (!vista.formularios.chequeo.editados.has(evento.target.id)) return;
         vista.formularios.chequeo.tocados.add(evento.target.id);
@@ -663,6 +776,7 @@
       nodos.ficha.addEventListener('submit', (evento) => {
         evento.preventDefault();
         if (evento.target.id === 'form-chequeo') guardarChequeo();
+        else if (evento.target.id === 'form-datos') guardarDatos();
         else if (evento.target.id === 'form-fecha') enviarFormFecha(evento.target);
         else if (evento.target.id === 'form-devolver') devolverFecha();
         else if (evento.target.id === 'form-desenlace') ctx.desenlace.enviar();

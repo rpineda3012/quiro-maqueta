@@ -7,6 +7,8 @@
 // - Versión 6 (loop_025, §12.11): una capa NUEVA encima de la 5, que no cambia su regla: cirugías del hospital con su
 //   especialidad, la lista l3, plantillas del hospital con su cirugía vinculada y «Cambios de esta tabla» de las
 //   plantillas. Abre sin pérdida los guardados de la 5 (abrirGuardado) y su texto vuelve en respaldoV5.
+// - loop_027: la 6 admite, opcionales, `cuentas` y los datos de contacto y alergias del paciente; un guardado de la 6 sin
+//   ellos sigue valiendo: no hay migración.
 // Nunca se migra basura: se valida la 4 antes, se migra sobre una copia y se valida la 5 después. Quien llama (app.js)
 // guarda el texto de la 4 como respaldo antes de sobrescribir.
 // Funciones puras (sin DOM ni localStorage): reciben la semilla de las tablas y los catálogos de datos.js.
@@ -304,6 +306,12 @@
 
   const tieneLasClaves = (objeto, claves) => esObjetoPlano(objeto) && Object.keys(objeto).length === claves.length && claves.every((c) => Object.hasOwn(objeto, c));
 
+  // loop_027 (§7 de DISENO_ALERTA_FICHA_EQUIPO.md): la 6 admite, opcionales, `cuentas` y los datos de contacto y alergias
+  // del paciente; un guardado de la 6 sin ellos sigue valiendo: no hay migración (D-9). La 5 no cambia: esto se valida
+  // solo en la 6.
+  const esTextoOAusente = (v) => v === undefined || typeof v === 'string';
+  const sonDatosContactoValidos = (p) => [p.telefono, p.telefonoFamiliar, p.alergias].every(esTextoOAusente);
+
   function esRegistroV6Valido(g, catalogos) {
     exigirCatalogosV6(catalogos);
     if (!esObjetoPlano(g) || tieneClavesPeligrosas(g) || !sonTablasHospitalValidas(g.tablasHospital, catalogos)) return false;
@@ -312,7 +320,11 @@
     if (!esObjetoPlano(g.plantillasHospital) || !hospitales.every((h) => P.sonPlantillasHospitalValidas(g.plantillasHospital[h], h))) return false;
     const historial = g.historialPlantillasHospital;
     if (!tieneLasClaves(historial, hospitales) || !hospitales.every((h) => P.esHistorialValido(historial[h]))) return false;
-    return esRaizValida(g, VERSION_ACTUAL, catalogos, catalogos.LISTAS, (lista, definicion) => esListaV5Valida(lista, definicion, g.tablasHospital, catalogos));
+    if (!Q.esCuentasRegistradasValidas(g.cuentas, catalogos.CUENTAS)) return false;
+    // Un miembro, un pedido de acceso o una sesión con una cuenta creada al invitar vale: se valida contra la unión.
+    const conCuentas = Object.assign({}, catalogos, { CUENTAS: Q.unirCuentas(catalogos.CUENTAS, g.cuentas) });
+    return esRaizValida(g, VERSION_ACTUAL, conCuentas, catalogos.LISTAS, (lista, definicion) => esListaV5Valida(lista, definicion, g.tablasHospital, conCuentas)
+      && lista.pacientes.every(sonDatosContactoValidos));
   }
 
   // La firma de lo que agrega el paso a la 6: la novedad más reciente de las listas de ese hospital.

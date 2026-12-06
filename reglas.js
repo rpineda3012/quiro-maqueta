@@ -549,6 +549,139 @@
   const tieneClavePeligrosa = (o) => Boolean(o) && typeof o === 'object' && !Array.isArray(o)
     && CLAVES_PELIGROSAS.some((c) => Object.hasOwn(o, c));
 
+  // ---------- loop_027: alerta «Fecha en riesgo» (DISENO_ALERTA_FICHA_EQUIPO.md §3) ----------
+  // Lee las partes del chequeo que ya armó estado.js (no recalcula vigencias) y recibe el motivo de materiales ya
+  // calculado por materiales.js: reglas.js no carga materiales.js (la dependencia va materiales → reglas → estado).
+  const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+  function describirMotivoParte(parte, hoy, fechaCirugia) {
+    const nombre = capitalizar(parte.nombre);
+    if (!parte.venceEl) return capitalizar(parte.textoFalta);
+    if (parte.venceEl < hoy) return `${nombre}: ${parte.detalle}`;
+    // Lo que vence el mismo día de la cirugía vale ese día (D-2; mismo criterio que listarLoQueVenceAntesDe).
+    if (parte.venceEl >= fechaCirugia) return null;
+    const antes = E.calcularDiasEntre(parte.venceEl, fechaCirugia);
+    const cuando = antes === 1 ? 'el día antes de la cirugía' : `${antes} días antes de la cirugía`;
+    return `${nombre}: vence el ${E.formatearFecha(parte.venceEl)}, ${cuando}`;
+  }
+
+  function calcularFechaEnRiesgo(datos, hoy) {
+    if (!(hoy instanceof Date)) throw new Error('calcularFechaEnRiesgo necesita la fecha de hoy');
+    const { fechaCirugia, partesChequeo, motivoMateriales, cerrado } = datos || {};
+    if (!Array.isArray(partesChequeo)) throw new Error('calcularFechaEnRiesgo necesita las partes del chequeo en una lista');
+    if (cerrado || !fechaCirugia || E.calcularDiasEntre(hoy, fechaCirugia) < 0) return { enRiesgo: false, motivos: [] };
+    const motivos = partesChequeo.map((parte) => describirMotivoParte(parte, hoy, fechaCirugia)).filter(Boolean);
+    if (motivoMateriales) motivos.push(motivoMateriales);
+    return { enRiesgo: motivos.length > 0, motivos };
+  }
+
+  // Paso 3b (H-QA4-1): operado o que salió de la lista. No lleva alerta ni se modifican sus datos.
+  const estaCerrado = (paciente) => Boolean(paciente.operadoEl || paciente.salidaEl);
+
+  function puedeModificarDatosPaciente(paciente, permisos) {
+    if (!permisos || typeof permisos !== 'object') throw new Error('puedeModificarDatosPaciente necesita los permisos de la lista');
+    return !estaCerrado(paciente) && permisos.anotarPaciente === true;
+  }
+
+  // Paso 3d (nota de H3c-1): el mismo criterio para el chequeo.
+  function puedeAnotarChequeo(paciente, permisos) {
+    if (!permisos || typeof permisos !== 'object') throw new Error('puedeAnotarChequeo necesita los permisos de la lista');
+    return !estaCerrado(paciente) && permisos.anotarChequeo === true;
+  }
+
+  // Paso 3d (H3c-1): al abrir la ficha, un borrador de este paciente se retoma solo si todavía se puede editar; si no,
+  // se descarta. Los borradores de otro paciente no se tocan. El del chequeo tiene prioridad.
+  function elegirBorradorAlAbrir(paciente, permisos, borradores) {
+    if (!borradores || typeof borradores !== 'object') throw new Error('elegirBorradorAlAbrir necesita los borradores de la ficha');
+    const esDeEste = (borrador) => Boolean(borrador) && borrador.pacienteId === paciente.id;
+    const conservar = (borrador, permitido) => (esDeEste(borrador) && !permitido ? null : borrador || null);
+    const chequeo = conservar(borradores.chequeo, puedeAnotarChequeo(paciente, permisos));
+    const datos = conservar(borradores.datos, puedeModificarDatosPaciente(paciente, permisos));
+    let modo = null;
+    if (esDeEste(chequeo)) modo = 'chequeo';
+    else if (esDeEste(datos)) modo = 'datos';
+    return { modo, chequeo, datos };
+  }
+
+  // Paso 3d (H3c-1): defensa en la regla; un paciente cerrado o una lista sin permiso no cambian sus datos.
+  function aplicarDatosPaciente(paciente, borrador, permisos) {
+    if (!puedeModificarDatosPaciente(paciente, permisos)) throw new Error('Los datos de este paciente no se pueden modificar');
+    const nuevos = Object.fromEntries(Object.keys(CAMPOS_DATOS_PACIENTE).map((campo) => [campo, limpiarTexto(borrador[campo])]));
+    const cambios = describirCambiosDatosPaciente(paciente, nuevos);
+    Object.assign(paciente, nuevos);
+    return cambios;
+  }
+
+  // Solo para pintar la lista: el lugar por antigüedad (ordenarLista) no cambia.
+  function separarPorRiesgo(pacientes) {
+    const estaEnRiesgo = (p) => Boolean(p.fechaEnRiesgo && p.fechaEnRiesgo.enRiesgo);
+    return { enRiesgo: pacientes.filter(estaEnRiesgo), sinRiesgo: pacientes.filter((p) => !estaEnRiesgo(p)) };
+  }
+
+  // Paso 3b (H-QA4-1): los grupos de «Pendientes» que vista_lista.js solo dibuja. «Fecha en riesgo» primero (con los
+  // puestos primero que están en riesgo arriba, en el orden elegido), luego «Puestos primero» y el resto; sin ninguno de
+  // los dos primeros, un solo grupo sin título. Cada paciente aparece una sola vez y cantidad = filas del grupo.
+  function agruparPendientes(pacientes, opciones) {
+    if (!Array.isArray(pacientes)) throw new Error('agruparPendientes necesita los pacientes en una lista');
+    if (pacientes.length === 0) return [];
+    const { enRiesgo, sinRiesgo } = separarPorRiesgo(pacientes);
+    const deRiesgo = ordenarLista(enRiesgo, opciones);
+    const { puestos, resto } = ordenarLista(sinRiesgo, opciones);
+    const grupos = [];
+    const agregar = (id, lista) => grupos.push({ id, cantidad: lista.length, pacientes: lista });
+    if (enRiesgo.length > 0) agregar('grupo-riesgo', [...deRiesgo.puestos, ...deRiesgo.resto]);
+    if (puestos.length > 0) agregar('grupo-puestos', puestos);
+    if (grupos.length === 0) agregar('grupo-todos', resto);
+    else if (resto.length > 0) agregar('grupo-resto', resto);
+    return grupos;
+  }
+
+  // ---------- loop_027: teléfonos y alergias del paciente (§4.1) ----------
+  const MAXIMO_LETRAS_TELEFONO = 20;
+  const MAXIMO_LETRAS_ALERGIAS = 200;
+  const MINIMO_NUMEROS_TELEFONO = 7;
+  const MAXIMO_NUMEROS_TELEFONO = 15;
+  const CAMPOS_DATOS_PACIENTE = Object.freeze({
+    telefono: 'Teléfono del paciente', telefonoFamiliar: 'Teléfono de un familiar', alergias: 'Alérgico a', observaciones: 'Observaciones',
+  });
+  const limpiarTexto = (valor) => String(valor === undefined || valor === null ? '' : valor).trim();
+
+  // Tolerante (WCAG 2.2, 3.3.1): se acepta como la persona lo escribe; solo se cuentan los números.
+  function validarTelefono(texto) {
+    const limpio = limpiarTexto(texto);
+    if (limpio === '') return null;
+    if (!/^[\d\s\-.()+]+$/.test(limpio)) return 'El teléfono lleva números; puede llevar espacios, guiones, puntos, paréntesis o «+».';
+    const numeros = limpio.replace(/\D/g, '').length;
+    if (numeros < MINIMO_NUMEROS_TELEFONO || numeros > MAXIMO_NUMEROS_TELEFONO) {
+      return `El teléfono lleva entre ${MINIMO_NUMEROS_TELEFONO} y ${MAXIMO_NUMEROS_TELEFONO} números; tiene ${numeros}.`;
+    }
+    return null;
+  }
+
+  function validarDatosContacto(datos) {
+    const errores = {};
+    ['telefono', 'telefonoFamiliar'].forEach((campo) => {
+      const mensaje = validarTelefono((datos || {})[campo]);
+      if (mensaje) errores[campo] = mensaje;
+    });
+    return errores;
+  }
+
+  function describirAlergias(paciente) {
+    const alergias = limpiarTexto(paciente && paciente.alergias);
+    return alergias ? `Alérgico a: ${alergias}` : null;
+  }
+
+  function describirCambiosDatosPaciente(antes, despues) {
+    return Object.keys(CAMPOS_DATOS_PACIENTE).flatMap((campo) => {
+      const anterior = limpiarTexto((antes || {})[campo]);
+      const nuevo = limpiarTexto((despues || {})[campo]);
+      if (anterior === nuevo) return [];
+      const rotulo = CAMPOS_DATOS_PACIENTE[campo];
+      return [nuevo ? `Datos del paciente: ${rotulo}, «${nuevo}»` : `Datos del paciente: ${rotulo}, se borró (decía «${anterior}»)`];
+    });
+  }
+
   // ---------- Recordatorio de lista sin novedades (decisión 16; catálogo 1.4) ----------
   function calcularRecordatorio(ultimaNovedad, hoy, cerradoEl, ajustes) {
     const umbral = exigirAjuste(ajustes, 'diasRecordatorioSinNovedades');
@@ -615,6 +748,23 @@
     RESULTADOS_LLAMADA,
     sacaDeLaLista,
     validarResultadoLlamada,
+    calcularFechaEnRiesgo,
+    separarPorRiesgo,
+    MAXIMO_LETRAS_TELEFONO,
+    MAXIMO_LETRAS_ALERGIAS,
+    CAMPOS_DATOS_PACIENTE,
+    validarTelefono,
+    validarDatosContacto,
+    describirAlergias,
+    describirCambiosDatosPaciente,
+    agruparPendientes,
+    estaCerrado,
+    puedeModificarDatosPaciente,
+    puedeAnotarChequeo,
+    elegirBorradorAlAbrir,
+    aplicarDatosPaciente,
+    limpiarTexto,
+    capitalizar,
   });
 
   raiz.QuiroReglas = api;

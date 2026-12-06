@@ -125,16 +125,111 @@
     return limpio < aTexto(hoy) ? 'La fecha de fin no puede haber pasado.' : null;
   }
 
-  function validarInvitacion(miembros, cuentas, datos, hoy) {
+  // ---------- loop_027 (D-85; DISENO_ALERTA_FICHA_EQUIPO.md §5): una persona, una sola cuenta, identificada por su cédula ----------
+  // Las cuentas creadas al invitar y los datos corregidos viven en registro.cuentas; la cuenta de una persona es la unión
+  // con el catálogo. La cédula del catálogo no cambia nunca (D-12).
+  // Paso 3b (H3-5): una sola copia de «limpiar», la de reglas.js
+  const limpiar = R.limpiarTexto;
+  const estaVacio = (v) => limpiar(v) === '';
+  const PREFIJO_CUENTA_NUEVA = 'c-';
+  const SIN_TELEFONO = 'Escriba el teléfono: la cuenta queda ligada a él.';
+
+  function unirCuentas(catalogo, registradas) {
+    const union = Object.assign({}, catalogo);
+    Object.keys(registradas || {}).forEach((id) => {
+      if (!Object.hasOwn(registradas, id)) return;
+      const propia = registradas[id];
+      const anteriores = Array.isArray(propia.nombresAnteriores) ? { nombresAnteriores: [...propia.nombresAnteriores] } : {};
+      union[id] = Object.hasOwn(catalogo, id)
+        ? Object.assign({}, catalogo[id], { nombre: propia.nombre, telefono: propia.telefono }, anteriores)
+        : Object.assign({}, propia, anteriores);
+    });
+    return union;
+  }
+
+  // Paso 3b (H3-1): lo firmado queda con el nombre de ese momento; «Mis acciones» lo busca con todos los nombres de la
+  // cuenta, el de hoy primero.
+  function listarNombresDeCuenta(cuenta) {
+    if (!cuenta || typeof cuenta.nombre !== 'string') throw new Error('listarNombresDeCuenta necesita una cuenta con su nombre');
+    const anteriores = Array.isArray(cuenta.nombresAnteriores) ? cuenta.nombresAnteriores : [];
+    return [cuenta.nombre, ...anteriores.filter((n) => n !== cuenta.nombre)];
+  }
+
+  function validarTelefonoCuenta(texto) {
+    return estaVacio(texto) ? SIN_TELEFONO : R.validarTelefono(texto);
+  }
+
+  function validarDatosCuenta(datos) {
     const d = datos || {};
     const errores = {};
-    const cuenta = buscarCuentaPorCedula(cuentas, d.cedula);
-    if (!cuenta) errores.cedula = SIN_CUENTA;
-    else if (miembros.some((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy))) errores.cedula = `${cuenta.nombre} ya está en el equipo.`;
+    if (estaVacio(d.nombre)) errores.nombre = 'Escriba los nombres y apellidos.';
+    const telefono = validarTelefonoCuenta(d.telefono);
+    if (telefono) errores.telefono = telefono;
+    return errores;
+  }
+
+  // Gana la primera fila de la matriz de §5.2 que aplica para la cédula. validarCedula corre solo cuando no hay cuenta
+  // (la de una cuenta existente ya es válida); por eso quien invita una cuenta del catálogo no necesita los ajustes.
+  function validarInvitacion(miembros, cuentas, datos, hoy, ajustes) {
+    const d = datos || {};
+    const errores = {};
+    const cuenta = estaVacio(d.cedula) ? null : buscarCuentaPorCedula(cuentas, d.cedula);
+    if (estaVacio(d.cedula)) errores.cedula = 'Escriba la cédula.';
+    else if (cuenta && miembros.some((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy))) errores.cedula = `${cuenta.nombre} ya está en el equipo.`;
+    else if (!cuenta) {
+      const cedula = R.validarCedula(d.cedula, ajustes);
+      if (cedula) errores.cedula = cedula;
+      else {
+        if (estaVacio(d.nombre)) errores.nombre = 'Escriba los nombres y apellidos: con esa cédula no hay cuenta en QUIRO y se le crea una.';
+        const telefono = validarTelefonoCuenta(d.telefono);
+        if (telefono) errores.telefono = telefono;
+      }
+    }
     if (!esClave(PAPELES, d.papel)) errores.papel = 'Elija el papel: tratante o postgradista.';
     const hasta = validarFechaFinNueva(d.hasta, hoy);
     if (hasta) errores.hasta = hasta;
     return errores;
+  }
+
+  function registrarCuentaNueva(registradas, cuentas, datos) {
+    const d = datos || {};
+    const cedula = limpiar(d.cedula);
+    if (cedula === '') throw new Error('Falta la cédula de la cuenta nueva');
+    if (buscarCuentaPorCedula(cuentas, cedula)) throw new Error(`La cédula ${cedula} ya tiene cuenta en QUIRO: no se crea otra`);
+    lanzarPrimerError(validarDatosCuenta(d));
+    const cuentaId = `${PREFIJO_CUENTA_NUEVA}${cedula}`;
+    const nueva = { nombre: limpiar(d.nombre), cedula, telefono: limpiar(d.telefono), registroProfesional: '' };
+    return { registradas: Object.assign({}, registradas, { [cuentaId]: nueva }), cuentaId };
+  }
+
+  function corregirCuenta(registradas, cuentas, cuentaId, datos) {
+    if (typeof cuentaId !== 'string' || !Object.hasOwn(cuentas, cuentaId)) throw new Error(`La cuenta ${cuentaId} no existe`);
+    lanzarPrimerError(validarDatosCuenta(datos));
+    const actual = cuentas[cuentaId];
+    const nombre = limpiar(datos.nombre);
+    const corregida = { nombre, cedula: actual.cedula, telefono: limpiar(datos.telefono), registroProfesional: actual.registroProfesional || '' };
+    // H3-1: el nombre que deja de usar se guarda (sin repetir) para seguir encontrando lo que firmó con él
+    const anteriores = [...new Set(listarNombresDeCuenta(actual).slice(1).concat(actual.nombre))].filter((n) => n !== nombre);
+    if (anteriores.length > 0) corregida.nombresAnteriores = anteriores;
+    return Object.assign({}, registradas, { [cuentaId]: corregida });
+  }
+
+  function describirCambiosCuenta(antes, despues) {
+    const cambios = [];
+    if (limpiar(antes.nombre) !== limpiar(despues.nombre)) cambios.push(`nombre «${limpiar(antes.nombre)}» → «${limpiar(despues.nombre)}»`);
+    if (limpiar(antes.telefono) !== limpiar(despues.telefono)) cambios.push(`teléfono «${limpiar(antes.telefono)}» → «${limpiar(despues.telefono)}»`);
+    return cambios.join('; ');
+  }
+
+  // El nombre que muestra el equipo es una copia del de la cuenta: se pone al día en las entradas de esa cuenta.
+  function actualizarNombreEnEquipo(miembros, cuentaId, nombre) {
+    return miembros.map((m) => (m.cuentaId === cuentaId ? Object.assign({}, m, { nombre }) : m));
+  }
+
+  // D-11: desde Equipo, solo los datos de un postgradista activo; tratantes y uno mismo, en «Mi cuenta».
+  function puedeCorregirDatosMiembro(quien, miembro, hoy) {
+    return puedeAdministrarEquipo(quien) && Boolean(miembro) && miembro.papel === 'postgradista' && !miembro.titular
+      && estaActivo(miembro, hoy) && miembro.cuentaId !== quien.cuentaId;
   }
 
   function crearIdUnico(miembros, base) {
@@ -160,7 +255,7 @@
   }
 
   function agregarMiembro(miembros, cuentas, datos, hoy, ajustes) {
-    lanzarPrimerError(validarInvitacion(miembros, cuentas, datos, hoy));
+    lanzarPrimerError(validarInvitacion(miembros, cuentas, datos, hoy, ajustes));
     return [...miembros, crearMiembro(miembros, buscarCuentaPorCedula(cuentas, datos.cedula), datos.papel, datos.hasta, hoy, ajustes)];
   }
 
@@ -294,6 +389,27 @@
       && sesiones[id].every((s) => esObjetoPlano(s) && esClave(TIPOS_EQUIPO, s.tipo) && esMomento(s.desde)));
   }
 
+  // loop_027 (§7): registro.cuentas leído del navegador. Ausente vale (un guardado de antes); lo demás se revisa entero.
+  const esTextoConLetras = (v) => typeof v === 'string' && v.trim() !== '';
+  // nombresAnteriores (paso 3b, H3-1) es opcional: un guardado de antes no lo trae.
+  const esCuentaGuardadaValida = (c) => esObjetoPlano(c) && esTextoConLetras(c.nombre)
+    && typeof c.cedula === 'string' && typeof c.telefono === 'string' && typeof c.registroProfesional === 'string'
+    && (c.nombresAnteriores === undefined || (Array.isArray(c.nombresAnteriores) && c.nombresAnteriores.every(esTextoConLetras)));
+
+  // Dos cuentas nuevas no pueden repetir la cédula: el id «c-<cédula>» es la clave del objeto y la cédula debe coincidir
+  // con él (paso 3b, H3-5: por eso no hace falta otra revisión de repetidas).
+  function esCuentasRegistradasValidas(registradas, catalogo) {
+    if (registradas === undefined) return true;
+    if (!esObjetoPlano(registradas)) return false;
+    return Object.keys(registradas).every((id) => {
+      const c = registradas[id];
+      if (!esCuentaGuardadaValida(c)) return false;
+      if (Object.hasOwn(catalogo, id)) return c.cedula === catalogo[id].cedula;
+      const cedula = /^c-(\d+)$/.exec(id);
+      return Boolean(cedula) && c.cedula === cedula[1] && !buscarCuentaPorCedula(catalogo, c.cedula);
+    });
+  }
+
   const esEntradaHistorialValida = (e) => esObjetoPlano(e) && typeof e.que === 'string' && e.que.trim() !== ''
     && typeof e.papel === 'string' && typeof e.nombre === 'string' && e.nombre.trim() !== '' && esMomento(e.cuando);
 
@@ -313,8 +429,10 @@
   }
 
   // Lo que firmó una persona (C.8: sus acciones son visibles), de todas las fuentes; lo más reciente arriba.
-  function listarAccionesDe(nombre, entradas) {
-    return entradas.filter((e) => e.nombre === nombre).sort((a, b) => b.cuando.localeCompare(a.cuando));
+  // nombres: todos los de su cuenta (listarNombresDeCuenta), porque cada firma lleva el nombre de ese momento.
+  function listarAccionesDe(nombres, entradas) {
+    if (!Array.isArray(nombres)) throw new Error('listarAccionesDe necesita la lista de nombres de la persona');
+    return entradas.filter((e) => nombres.includes(e.nombre)).sort((a, b) => b.cuando.localeCompare(a.cuando));
   }
 
   const api = Object.freeze({
@@ -332,6 +450,14 @@
     buscarCuentaPorCedula,
     validarInvitacion,
     agregarMiembro,
+    unirCuentas,
+    validarDatosCuenta,
+    registrarCuentaNueva,
+    corregirCuenta,
+    describirCambiosCuenta,
+    actualizarNombreEnEquipo,
+    puedeCorregirDatosMiembro,
+    esCuentasRegistradasValidas,
     validarBaja,
     darDeBaja,
     obtenerResponsable,
@@ -352,6 +478,7 @@
     cerrarSesion,
     nombrarSesion,
     listarAccionesDe,
+    listarNombresDeCuenta,
   });
 
   raiz.QuiroEquipo = api;

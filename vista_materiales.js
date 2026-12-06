@@ -168,8 +168,10 @@
         avisos.push(crearAvisoInfo([`Enviada a revisión por ${hoja.envio.nombre} el ${describirMomento(hoja.envio.cuando)}. ${ctx.obtenerModo() === 'dirigida' ? `La revisa y la aprueba ${D.CONTEXTO.tratante}.` : `La puede aprobar quien lleva la lista; ${D.CONTEXTO.tratante} la ve y puede revisarla.`}`]));
       }
       if (AJ.usaHojaMateriales && hoja.estado === 'aprobada' && hoja.aprobacion) {
-        avisos.push(crearElemento('div', { clase: 'aviso aviso--listo' }, [crearIconoEstado('listo', 20),
-          crearElemento('p', { texto: `Aprobada por ${hoja.aprobacion.nombre} el ${describirMomento(hoja.aprobacion.cuando)}.` })]));
+        // loop_027 (§6.2): «Imprimir hoja» va aquí porque se ve en todo estado de la hoja aprobada, también en solo lectura.
+        avisos.push(crearElemento('div', { clase: 'aviso aviso--listo aviso--imprimir' }, [crearIconoEstado('listo', 20),
+          crearElemento('p', { texto: `Aprobada por ${hoja.aprobacion.nombre} el ${describirMomento(hoja.aprobacion.cuando)}.` }),
+          M.puedeImprimirHoja(hoja, AJ) ? crearBotonIconoTexto({ icono: 'clipboard-list', texto: 'Imprimir hoja', atributos: { id: 'hoja-imprimir' } }) : null]));
       }
       const stock = M.calcularStockViejo(ctx.registro.stock.informadoEl, HOY, AJ);
       const textoStock = stock.sinDato ? 'No hay un listado de stock anotado.'
@@ -1239,6 +1241,42 @@
       ctx.mostrarAvisoBreve(`${quitado.material.nombre} volvió a la hoja.`);
     }
 
+    // ---------- loop_027 (§6.2): hoja aprobada impresa con el diálogo del navegador; ningún pedido de red ----------
+    function pintarHojaImpresa(m) {
+      const celda = (texto, clase) => crearElemento('td', { clase, texto });
+      $('hoja-impresion').replaceChildren(
+        crearElemento('h1', { clase: 'impresion-titulo', texto: m.titulo }),
+        crearElemento('dl', { clase: 'impresion-encabezado' }, m.encabezado.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }), crearElemento('dd', { texto: dd })])),
+        crearElemento('p', { clase: 'impresion-alergia' }, [m.alergia.hay ? I.crearLineaAlergia(m.alergia.texto) : m.alergia.texto]),
+        crearElemento('table', { clase: 'impresion-tabla' }, [
+          // Paso 3b (H-QA4-2): la primera fila de la cabecera (que se repite en cada hoja) dice de qué paciente es
+          crearElemento('thead', {}, [
+            crearElemento('tr', { clase: 'impresion-identificacion' }, [crearElemento('th', { colspan: m.columnas.length, scope: 'colgroup', texto: m.identificacion })]),
+            crearElemento('tr', {}, m.columnas.map((c) => crearElemento('th', { scope: 'col', texto: c }))),
+          ]),
+          crearElemento('tbody', {}, m.renglones.map((r) => crearElemento('tr', {}, [
+            celda(r.numero, 'impresion-numero'), celda(r.material), celda(r.cantidad, 'impresion-cantidad'), celda(r.quienPone), celda(r.nota),
+          ]))),
+        ]),
+        crearElemento('p', { clase: 'impresion-aprobacion', texto: m.aprobacion }),
+        crearElemento('div', { clase: 'impresion-recuadros' }, m.recuadros.map((titulo) => crearElemento('section', { clase: 'impresion-recuadro', 'aria-label': titulo }, [
+          crearElemento('h2', { texto: titulo }),
+          ...m.lineasRecuadro.map((linea) => crearElemento('p', { clase: 'impresion-linea', texto: `${linea}:` })),
+        ]))),
+        crearElemento('p', { clase: 'impresion-pie', texto: m.pie }),
+      );
+    }
+
+    // La clase se quita en «afterprint», nunca justo después de print(): en algunos navegadores print() no espera (R-6).
+    function imprimirHoja() {
+      const paciente = obtenerPaciente();
+      pintarHojaImpresa(M.armarHojaImpresa({ paciente, hoja: hojaDe(paciente), contexto: D.CONTEXTO, impresoEl: new Date() }, AJ));
+      const quitarClase = () => document.body.classList.remove('imprimiendo-hoja');
+      document.body.classList.add('imprimiendo-hoja');
+      globalThis.addEventListener('afterprint', quitarClase, { once: true });
+      globalThis.print();
+    }
+
     function conectarEventos() {
       const pantalla = $('pantalla-materiales');
       pantalla.addEventListener('click', (evento) => {
@@ -1273,6 +1311,7 @@
           'hoja-deshacer': deshacerQuitar,
           'material-nuevo-cancelar': () => cerrarMaterialNuevo(true),
           'hoja-cie-quitar': quitarCie,
+          'hoja-imprimir': imprimirHoja,
         };
         if (Object.hasOwn(acciones, objetivo.id)) {
           acciones[objetivo.id]();

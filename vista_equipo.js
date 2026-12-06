@@ -12,7 +12,9 @@
     const { D, Q, A, I, HOY, vista, $ } = ctx;
     const { crearElemento, crearCampo, crearGrupoOpciones, crearBotonAyuda, crearIcono, crearBotonIconoTexto, mostrarErrorCampo } = I;
     const DESTINOS_FORM = Object.freeze({ relevo: 'relevo-cedula', invitar: 'invitar-cedula', modo: 'modo-nuevo-0' });
-    const estado = { form: null, hastaId: null, bajaError: null, prellenado: null };
+    // datosId (loop_027): el miembro cuyos datos (nombre y teléfono) se están corrigiendo
+    const estado = { form: null, hastaId: null, datosId: null, bajaError: null, prellenado: null };
+    const R = ctx.R;
 
     const aTexto = (fecha) => ctx.aTexto(fecha);
     const fechaLegible = (texto) => ctx.describirFecha(texto);
@@ -207,19 +209,24 @@
       const desc = Q.describirMiembro(m, HOY, ctx.AJ);
       const activo = Q.estaActivo(m, HOY);
       const administra = Q.puedeAdministrarEquipo(quien);
+      const cuenta = ctx.obtenerCuentas()[m.cuentaId];
       const acciones = [];
       if (activo && !m.titular && (administra || m.cuentaId === quien.cuentaId) && !quien.soloMirar) {
         acciones.push(boton('calendar-clock', 'Cambiar hasta cuándo', { 'data-cambiar-hasta': m.id }, 'boton--fila', `: ${m.nombre}`));
       }
+      // loop_027 (D-85, D-11): quien administra el equipo corrige el nombre y el teléfono de un postgradista activo
+      if (Q.puedeCorregirDatosMiembro(quien, m, HOY)) acciones.push(boton('pencil', 'Corregir datos', { 'data-corregir-datos': m.id }, 'boton--fila', `: ${m.nombre}`));
       if (activo && !m.titular && administra) acciones.push(boton('user-x', 'Dar de baja', { 'data-dar-baja': m.id }, 'boton--fila', `: ${m.nombre}`));
       const hijos = [
         crearElemento('span', { clase: 'material-nombre' }, [m.nombre, ' ', crearEtiquetas(m, quien, acceso)]),
         crearElemento('span', { clase: 'material-dato', texto: describirFechas(m) }),
+        crearElemento('span', { clase: 'material-dato', texto: cuenta && cuenta.telefono ? `Teléfono ${cuenta.telefono}` : 'Teléfono sin anotar' }),
         crearElemento('span', { clase: `material-dato miembro-estado miembro-estado--${desc.estado}`, texto: desc.texto }),
         m.relevo ? crearElemento('span', { clase: 'material-dato', texto: `Compartió el acceso con ${ctx.nombreDeCuenta(m.relevo.a)} el ${fechaLegible(m.relevo.cuando)}.` }) : null,
         m.ultimaEntrada ? crearElemento('span', { clase: 'material-dato nota', texto: `Entró por última vez el ${fechaLegible(m.ultimaEntrada)}.` }) : null,
       ];
       if (estado.hastaId === m.id) hijos.push(crearFormHasta(m));
+      else if (estado.datosId === m.id) hijos.push(crearFormDatosMiembro(m, cuenta));
       else if (acciones.length) hijos.push(crearElemento('span', { clase: 'material-acciones' }, acciones));
       if (estado.bajaError && estado.bajaError.id === m.id) {
         hijos.push(crearElemento('div', { clase: 'campo-error', id: `baja-error-${m.id}` }, [crearElemento('p', { clase: 'campo-error-texto', role: 'alert' },
@@ -235,6 +242,26 @@
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar({ 'data-cancelar-equipo': 'hasta' }),
           enviar('save', 'Guardar la fecha'),
+        ]),
+      ]);
+    }
+
+    // loop_027 (§5.3): nombre y teléfono, con la misma regla que «Mi cuenta». La cédula identifica la cuenta (D-12).
+    // Paso 3b (H3-3): propia = «Mi cuenta», donde quien lee no siempre puede dar de baja: se le dice a quién pedírselo.
+    const crearNotaCedula = (cedula, propia) => crearElemento('p', { clase: 'nota', texto: propia
+      ? `Cédula ${cedula}: identifica la cuenta y no se cambia. Si está mal, pídale al tratante titular de su lista, o a quien lleva la lista, que lo dé de baja y lo vuelva a invitar con la correcta.`
+      : `Cédula ${cedula}: identifica la cuenta y no se cambia. Si está mal, dé de baja y vuelva a invitar con la correcta.` });
+
+    function crearFormDatosMiembro(m, cuenta) {
+      return crearElemento('form', { id: 'form-datos-miembro', clase: 'formulario-ficha material-acciones', novalidate: true, 'aria-label': `Corregir los datos de ${m.nombre}` }, [
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: 'miembro-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre }),
+          crearCampo({ id: 'miembro-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO } }),
+        ]),
+        crearNotaCedula(cuenta.cedula),
+        crearElemento('div', { clase: 'acciones-form' }, [
+          botonCancelar({ 'data-cancelar-equipo': 'datos' }),
+          enviar('save', 'Guardar los datos'),
         ]),
       ]);
     }
@@ -262,11 +289,18 @@
     }
 
     function crearFormInvitar() {
+      const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' },
+        pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta en QUIRO, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva, inventada.` });
+      // Reconocer antes que recordar: al escribir una cédula con cuenta, se ve de quién es (y no se escribe otra vez).
+      // Paso 3b (H3-2): el aviso va dentro del campo «Cédula», justo debajo de lo que lo causó.
+      campoCedula.append(crearElemento('div', { id: 'invitar-cuenta-zona', 'aria-live': 'polite' }));
       return crearElemento('form', { id: 'form-invitar', clase: 'formulario-ficha', novalidate: true, 'aria-labelledby': 'invitar-titulo' }, [
         crearElemento('h3', { id: 'invitar-titulo', texto: 'Invitar a alguien al equipo' }),
+        // loop_027 (D-85, §5.3): cédula, nombre, teléfono y hasta cuándo; si la cédula ya tiene cuenta, se usa la suya
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' },
-            pista: `De una persona con su propia cuenta: nunca una cuenta compartida. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} (inventadas).` }),
+          campoCedula,
+          crearCampo({ id: 'invitar-nombre', etiqueta: 'Nombres y apellidos' }),
+          crearCampo({ id: 'invitar-telefono', etiqueta: 'Teléfono', tipo: 'tel', atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO } }),
           crearCampo({ id: 'invitar-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) },
             pista: `Para un postgradista, si lo deja vacío: ${ctx.AJ.mesesRotacionPropuesta} meses desde hoy.` }),
         ]),
@@ -320,7 +354,7 @@
         modo: quien.esTitular && !quien.soloMirar,
       };
       if (!Object.hasOwn(permitido, cual) || !permitido[cual]) return;
-      Object.assign(estado, { form: cual, hastaId: null, bajaError: null, prellenado: prellenado || null });
+      Object.assign(estado, { form: cual, hastaId: null, datosId: null, bajaError: null, prellenado: prellenado || null });
       pintar(`#${DESTINOS_FORM[cual]}`);
       if (cual === 'relevo' && quien.esTitular && !(prellenado && prellenado.saleId)) $('relevo-sale').focus();
       const formulario = $(`form-${cual}`);
@@ -331,7 +365,7 @@
       const quien = ctx.obtenerQuien();
       let prellenado = null;
       if (origen !== 'propio' && origen !== 'titular') {
-        const cuenta = D.CUENTAS[origen];
+        const cuenta = ctx.obtenerCuentas()[origen];
         const acceso = ctx.obtenerAcceso();
         prellenado = { cedula: cuenta ? cuenta.cedula : '', saleId: acceso.ultimoResponsable ? acceso.ultimoResponsable.id : '' };
       } else if (origen === 'titular' && ctx.obtenerAcceso().ultimoResponsable) {
@@ -345,7 +379,7 @@
     }
 
     function cerrarFormulario(enfocar) {
-      Object.assign(estado, { form: null, hastaId: null, bajaError: null, prellenado: null });
+      Object.assign(estado, { form: null, hastaId: null, datosId: null, bajaError: null, prellenado: null });
       pintar(enfocar);
     }
 
@@ -367,12 +401,12 @@
     function enviarRelevo() {
       const quien = ctx.obtenerQuien();
       const datos = leerRelevo(quien);
-      const errores = Q.validarRelevo(ctx.obtenerEquipo(), D.CUENTAS, datos, quien, HOY);
+      const errores = Q.validarRelevo(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, quien, HOY);
       const ids = { saleId: quien.esTitular ? 'relevo-sale' : 'relevo-cedula', cedula: 'relevo-cedula', hasta: 'relevo-hasta' };
       if (!quien.esTitular && errores.saleId) errores.cedula = errores.cedula || errores.saleId;
       if (mostrarErrores(errores, ids)) return;
       const sale = ctx.obtenerEquipo().find((m) => m.id === datos.saleId);
-      const llega = Q.buscarCuentaPorCedula(D.CUENTAS, datos.cedula);
+      const llega = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
       const yaEsta = ctx.obtenerEquipo().find((m) => m.cuentaId === llega.cuentaId && Q.estaActivo(m, HOY));
       const hasta = yaEsta ? yaEsta.hasta : (datos.hasta || Q.proponerFinRotacion(aTexto(HOY), 'postgradista', ctx.AJ));
       ctx.pedirConfirmacion({
@@ -388,7 +422,7 @@
         accion: 'Compartir el acceso',
         alConfirmar: () => {
           const lista = ctx.registro;
-          const r = Q.compartirAcceso(lista.equipo, D.CUENTAS, datos, quien, ctx.obtenerModo(), HOY, ctx.AJ);
+          const r = Q.compartirAcceso(lista.equipo, ctx.obtenerCuentas(), datos, quien, ctx.obtenerModo(), HOY, ctx.AJ);
           lista.equipo = r.miembros;
           lista.pedidosAcceso = Q.atenderPedidos(lista.pedidosAcceso, llega.cuentaId, ctx.R.convertirMomentoATexto(new Date()));
           const nuevo = r.miembros.find((m) => m.id === r.llegaId);
@@ -402,27 +436,73 @@
       });
     }
 
+    // loop_027 (§5.3): con una cédula que ya tiene cuenta se llenan nombre y teléfono, de solo lectura; si deja de
+    // encontrarla, se vacían y se vuelven editables.
+    function revisarCedulaInvitar() {
+      const cuenta = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), $('invitar-cedula').value);
+      const nombre = $('invitar-nombre');
+      const telefono = $('invitar-telefono');
+      if (cuenta) {
+        Object.assign(nombre, { value: cuenta.nombre, readOnly: true });
+        Object.assign(telefono, { value: cuenta.telefono || '', readOnly: true });
+        mostrarErrorCampo('invitar-nombre', null);
+        mostrarErrorCampo('invitar-telefono', null);
+        $('invitar-cuenta-zona').replaceChildren(crearElemento('p', { clase: 'nota nota--info', id: 'invitar-cuenta-existente',
+          texto: `Ya tiene cuenta en QUIRO: ${cuenta.nombre}. Se usa la suya; no se crea otra.` }));
+      } else if (nombre.readOnly) {
+        Object.assign(nombre, { value: '', readOnly: false });
+        Object.assign(telefono, { value: '', readOnly: false });
+        $('invitar-cuenta-zona').replaceChildren();
+      }
+    }
+
     function enviarInvitacion() {
-      const datos = { cedula: $('invitar-cedula').value.trim(), papel: I.leerOpcionElegida('invitar-papel'), hasta: $('invitar-hasta').value };
-      const errores = Q.validarInvitacion(ctx.obtenerEquipo(), D.CUENTAS, datos, HOY);
-      if (mostrarErrores(errores, { cedula: 'invitar-cedula', papel: 'invitar-papel', hasta: 'invitar-hasta' })) return;
-      const cuenta = Q.buscarCuentaPorCedula(D.CUENTAS, datos.cedula);
+      const datos = { cedula: $('invitar-cedula').value.trim(), nombre: $('invitar-nombre').value.trim(), telefono: $('invitar-telefono').value.trim(),
+        papel: I.leerOpcionElegida('invitar-papel'), hasta: $('invitar-hasta').value };
+      const errores = Q.validarInvitacion(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, HOY, ctx.AJ);
+      if (mostrarErrores(errores, { cedula: 'invitar-cedula', nombre: 'invitar-nombre', telefono: 'invitar-telefono', papel: 'invitar-papel', hasta: 'invitar-hasta' })) return;
+      const existente = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
+      const nombre = existente ? existente.nombre : datos.nombre;
       const hasta = datos.hasta || Q.proponerFinRotacion(aTexto(HOY), datos.papel, ctx.AJ);
       ctx.pedirConfirmacion({
         titulo: '¿Dar acceso a la lista?',
-        texto: `${cuenta.nombre} verá los datos de los pacientes de esta lista. Revise que sea la persona correcta.`,
-        detalle: [`Quién: ${cuenta.nombre}, cédula ${cuenta.cedula}, con su propia cuenta`, `Papel: ${Q.PAPELES[datos.papel]}`,
-          `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}`],
+        texto: `${nombre} verá los datos de los pacientes de esta lista. Revise que sea la persona correcta.`,
+        detalle: [existente ? `Quién: ${existente.nombre}, cédula ${existente.cedula}, con su propia cuenta (ya la tenía)`
+          : `Quién: ${datos.nombre}, cédula ${datos.cedula}, teléfono ${datos.telefono}: se le crea su cuenta en QUIRO`,
+        `Papel: ${Q.PAPELES[datos.papel]}`, `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}`],
         accion: 'Dar acceso',
         alConfirmar: () => {
           const lista = ctx.registro;
-          lista.equipo = Q.agregarMiembro(lista.equipo, D.CUENTAS, datos, HOY, ctx.AJ);
-          ctx.firmarEquipo(`${cuenta.nombre} entró al equipo como ${datos.papel}, hasta el ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`);
+          if (!existente) ctx.guardarCuentas(Q.registrarCuentaNueva(ctx.registroCompleto.cuentas, ctx.obtenerCuentas(), datos).registradas);
+          lista.equipo = Q.agregarMiembro(lista.equipo, ctx.obtenerCuentas(), datos, HOY, ctx.AJ);
+          const creada = existente ? '' : '. Se le creó su cuenta';
+          ctx.firmarEquipo(`${nombre} entró al equipo como ${datos.papel}, hasta el ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}${creada}`);
           Object.assign(estado, { form: null });
-          guardarYPintar('#equipo-miembros-titulo', `${cuenta.nombre} ya está en el equipo.`);
+          guardarYPintar('#equipo-miembros-titulo', `${nombre} ya está en el equipo${creada}.`);
           return document.activeElement;
         },
       });
+    }
+
+    // loop_027 (§5.3): corrige la cuenta (nombre y teléfono); guardarCuentas pone al día el nombre en todas las listas.
+    function enviarDatosMiembro() {
+      const miembro = ctx.obtenerEquipo().find((m) => m.id === estado.datosId);
+      const cuentas = ctx.obtenerCuentas();
+      const antes = cuentas[miembro.cuentaId];
+      const datos = { nombre: $('miembro-nombre').value, telefono: $('miembro-telefono').value };
+      if (mostrarErrores(Q.validarDatosCuenta(datos), { nombre: 'miembro-nombre', telefono: 'miembro-telefono' })) return;
+      const registradas = Q.corregirCuenta(ctx.registroCompleto.cuentas, cuentas, miembro.cuentaId, datos);
+      const cambios = Q.describirCambiosCuenta(antes, registradas[miembro.cuentaId]);
+      const volver = `[data-miembro="${miembro.id}"] [data-corregir-datos]`;
+      estado.datosId = null;
+      if (!cambios) {
+        pintar(volver);
+        ctx.mostrarAvisoBreve('No había cambios en los datos.');
+        return;
+      }
+      ctx.guardarCuentas(registradas);
+      ctx.firmarEquipo(`Corrigió los datos de ${antes.nombre}: ${cambios}`);
+      guardarYPintar(volver, `Quedaron los datos de ${registradas[miembro.cuentaId].nombre}.`);
     }
 
     function enviarModo() {
@@ -541,17 +621,22 @@
         if (objetivo.id === 'equipo-cambiar-modo') abrirFormulario('modo');
         else if (objetivo.id === 'equipo-invitar') abrirFormulario('invitar');
         else if (objetivo.dataset.cambiarHasta) {
-          Object.assign(estado, { hastaId: objetivo.dataset.cambiarHasta, form: null, bajaError: null });
+          Object.assign(estado, { hastaId: objetivo.dataset.cambiarHasta, datosId: null, form: null, bajaError: null });
           pintar('#miembro-hasta');
+        } else if (objetivo.dataset.corregirDatos) {
+          Object.assign(estado, { datosId: objetivo.dataset.corregirDatos, hastaId: null, form: null, bajaError: null });
+          pintar('#miembro-nombre');
         } else if (objetivo.dataset.darBaja) pedirBaja(objetivo.dataset.darBaja);
         else if (objetivo.dataset.cancelarEquipo) {
-          const volver = { modo: '#equipo-cambiar-modo', relevo: '#equipo-relevo-titulo', invitar: '#equipo-invitar', hasta: '#equipo-miembros-titulo' };
+          const volver = { modo: '#equipo-cambiar-modo', relevo: '#equipo-relevo-titulo', invitar: '#equipo-invitar', hasta: '#equipo-miembros-titulo',
+            datos: `[data-miembro="${estado.datosId}"] [data-corregir-datos]` };
           cerrarFormulario(volver[objetivo.dataset.cancelarEquipo]);
         }
       });
       pantalla.addEventListener('submit', (evento) => {
         evento.preventDefault();
-        const formularios = { 'form-relevo': enviarRelevo, 'form-invitar': enviarInvitacion, 'form-modo': enviarModo, 'form-hasta': enviarHasta };
+        const formularios = { 'form-relevo': enviarRelevo, 'form-invitar': enviarInvitacion, 'form-modo': enviarModo, 'form-hasta': enviarHasta,
+          'form-datos-miembro': enviarDatosMiembro };
         if (Object.hasOwn(formularios, evento.target.id)) formularios[evento.target.id]();
       });
       pantalla.addEventListener('change', (evento) => {
@@ -560,12 +645,13 @@
       });
       pantalla.addEventListener('input', (evento) => {
         if (evento.target.type === 'date') I.pintarLecturaFecha(evento.target);
+        if (evento.target.id === 'invitar-cedula') revisarCedulaInvitar();
       });
     }
 
-    const reiniciar = () => Object.assign(estado, { form: null, hastaId: null, bajaError: null, prellenado: null });
+    const reiniciar = () => Object.assign(estado, { form: null, hastaId: null, datosId: null, bajaError: null, prellenado: null });
 
-    return Object.freeze({ pintar, crearAvisosLista, crearAvisoSoloMirar, abrirFormulario, conectarEventos, reiniciar });
+    return Object.freeze({ pintar, crearAvisosLista, crearAvisoSoloMirar, abrirFormulario, conectarEventos, reiniciar, crearNotaCedula });
   }
 
   raiz.QuiroVistaEquipo = Object.freeze({ crear });

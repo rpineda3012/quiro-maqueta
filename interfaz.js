@@ -122,8 +122,25 @@
       return crearElemento('span', { clase: `etiqueta etiqueta--${estado}` }, [crearIconoEstado(estado), palabra]);
     }
 
-    const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
+    // Paso 3b de loop_027 (H3-5): una sola copia, la de reglas.js; las vistas la siguen pidiendo a la interfaz.
+    const { capitalizar } = R;
     const oculto = (texto) => crearElemento('span', { clase: 'visualmente-oculto', texto });
+
+    // loop_027 (§4.4): la alergia, en la fila, la ficha y la hoja impresa. El triángulo del MASTER va en rojo (lo pinta
+    // .alergia en estilos.css: D-6, sin íconos nuevos) y siempre con la palabra «Alérgico a:», nunca solo el color.
+    function crearLineaAlergia(texto, clase) {
+      const alergias = String(texto === undefined || texto === null ? '' : texto).trim();
+      if (!alergias) throw new Error('La línea de alergia necesita a qué es alérgico: pregunte antes con describirAlergias');
+      return crearElemento('span', { clase: clase ? `alergia ${clase}` : 'alergia' },
+        [crearIconoEstado('caduca'), crearElemento('strong', { texto: 'Alérgico a:' }), ' ', alergias]);
+    }
+
+    // Paso 3b (H-QA4-1): la cabecera fija de la ficha; sin alergia anotada la caja queda vacía y oculta.
+    function pintarAlergiaCabecera(caja, paciente) {
+      const hay = Boolean(R.describirAlergias(paciente));
+      caja.replaceChildren(...(hay ? [crearLineaAlergia(paciente.alergias)] : []));
+      caja.hidden = !hay;
+    }
 
     function crearBotonAyuda(tema, nombre) {
       return crearElemento('button', {
@@ -162,6 +179,29 @@
         crearElemento('div', { clase: 'campo-error', id: `${id}-error`, hidden: true }),
       ]);
       if (lectura) pintarLecturaFecha(control);
+      return campo;
+    }
+
+    // loop_027 (§4.2 y §4.3): teléfonos y alergia con los mismos rótulos, pistas y topes en «Anotar paciente» y en
+    // «Modificar datos» de la ficha (una sola fuente). Los tres son opcionales: en blanco = no tiene.
+    const PISTAS_CONTACTO = Object.freeze({
+      telefono: 'Con números; puede llevar espacios o guiones.',
+      telefonoFamiliar: 'De quien conteste si el paciente no puede.',
+      alergias: 'A qué es alérgico (medicamentos, látex, alimentos…). Si no tiene, déjelo en blanco.',
+    });
+
+    // ids: { telefono, telefonoFamiliar } → id de cada campo; valores: lo escrito hasta ahora.
+    function crearCamposTelefonos(ids, valores) {
+      return ['telefono', 'telefonoFamiliar'].map((dato) => crearCampo({
+        id: ids[dato], etiqueta: R.CAMPOS_DATOS_PACIENTE[dato], tipo: 'tel', valor: valores[dato], opcional: true, pista: PISTAS_CONTACTO[dato],
+        atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO, 'data-dato': dato },
+      }));
+    }
+
+    function crearCampoAlergias(id, valor) {
+      const campo = crearCampo({ id, etiqueta: R.CAMPOS_DATOS_PACIENTE.alergias, valor, opcional: true, pista: PISTAS_CONTACTO.alergias,
+        atributos: { maxlength: R.MAXIMO_LETRAS_ALERGIAS, 'data-dato': 'alergias' } });
+      campo.className = `${campo.className} campo-ancho`;
       return campo;
     }
 
@@ -487,8 +527,12 @@
       crearEtiqueta,
       capitalizar,
       oculto,
+      crearLineaAlergia,
+      pintarAlergiaCabecera,
       crearBotonAyuda,
       crearCampo,
+      crearCamposTelefonos,
+      crearCampoAlergias,
       crearGrupoOpciones,
       crearCombobox,
       leerOpcionElegida,

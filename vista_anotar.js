@@ -14,13 +14,16 @@
 (function iniciarVistaAnotar(raiz) {
   const ID_CAMPO_PACIENTE = Object.freeze({ nombre: 'pac-nombre', cedula: 'pac-cedula', edad: 'pac-edad', diagnostico: 'pac-diagnostico', cirugia: 'pac-cirugia' });
   const ID_CAMPO_CIE = 'pac-cie';
-  const ORDEN_CAMPOS = Object.freeze(['pac-nombre', 'pac-cedula', 'pac-edad', 'pac-diagnostico', ID_CAMPO_CIE, 'pac-cirugia']);
+  // loop_027 (§4.2): los teléfonos van al final del orden (son los últimos campos con error posible de la pantalla).
+  const ORDEN_CAMPOS = Object.freeze(['pac-nombre', 'pac-cedula', 'pac-edad', 'pac-diagnostico', ID_CAMPO_CIE, 'pac-cirugia', 'pac-telefono', 'pac-telefono-familiar']);
+  const ID_CAMPO_CONTACTO = Object.freeze({ telefono: 'pac-telefono', telefonoFamiliar: 'pac-telefono-familiar' });
 
   function crear(ctx) {
     const { R, D, AJ, I, HOY, vista, nodos, $ } = ctx;
     const { crearElemento, crearCampo, crearBotonIconoTexto, crearBotonAyuda, mostrarErrorCampo } = I;
 
-    const crearBorrador = () => ({ nombre: '', cedula: '', edad: '', diagnostico: '', cieEscrito: '', cieCodigo: '', cirugia: '', lado: '', observaciones: '' });
+    const crearBorrador = () => ({ nombre: '', cedula: '', edad: '', diagnostico: '', cieEscrito: '', cieCodigo: '', cirugia: '', lado: '', observaciones: '',
+      telefono: '', telefonoFamiliar: '', alergias: '' });
 
     const { T, CIE } = ctx;
     const obtenerCirugias = () => ctx.obtenerTablas('cirugias');
@@ -142,10 +145,13 @@
               ayuda: { tema: 'tipoLocal', nombre: 'tipos de cirugía' } }),
             ...crearZonaTipoLocal(),
           ]),
+          // loop_027 (D-84; D-10): dato de seguridad, en los datos básicos
+          I.crearCampoAlergias('pac-alergias', b.alergias),
         ]),
         crearElemento('fieldset', { clase: 'grupo-campos' }, [
           crearElemento('legend', {}, ['Datos que usa esta lista', crearBotonAyuda('camposLista', 'datos que usa esta lista')]),
           crearElemento('div', { clase: 'rejilla-campos' }, [
+            ...I.crearCamposTelefonos({ telefono: 'pac-telefono', telefonoFamiliar: 'pac-telefono-familiar' }, b),
             crearCampo({ id: 'pac-lado', etiqueta: 'Lado', tipo: 'select', valor: b.lado, opcional: true, opcionesSelect: opcionesLado }),
             crearCampo({ id: 'pac-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true }),
           ]),
@@ -166,6 +172,7 @@
       const b = vista.borradorAnotar;
       const errorCie = CIE.validarEleccionCie(b.cieEscrito, b.cieCodigo ? { codigo: b.cieCodigo } : null);
       if (errorCie) errores[ID_CAMPO_CIE] = errorCie;
+      Object.entries(R.validarDatosContacto(b)).forEach(([dato, mensaje]) => { errores[ID_CAMPO_CONTACTO[dato]] = mensaje; });
       if (!errores['pac-cedula']) {
         const repetido = R.buscarRepetidoPorCedula(ctx.registro.pacientes, vista.borradorAnotar.cedula);
         if (repetido) {
@@ -201,6 +208,9 @@
         cirugiaId: T.vincularTexto(obtenerCirugias(), b.cirugia).id,
         lado: b.lado,
         observaciones: b.observaciones.trim(),
+        telefono: b.telefono.trim(),
+        telefonoFamiliar: b.telefonoFamiliar.trim(),
+        alergias: b.alergias.trim(),
         ingresoEl: ctx.aTexto(HOY),
       });
       ctx.firmar(paciente, 'Anotado en la lista');

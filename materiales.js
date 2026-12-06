@@ -612,8 +612,63 @@
     });
   }
 
+  // ---------- loop_027: lo que le falta a la hoja para que la fecha no corra riesgo (DISENO_ALERTA_FICHA_EQUIPO.md §3.2) ----------
+  // «Rechazada» del dueño = «devuelta» (§0.2). Un estado ajeno (guardado raro) cuenta como sin aprobar, igual que arriba.
+  const RIESGO_HOJA = crearMapa({
+    borrador: 'Hoja de materiales en borrador: falta enviarla y que la aprueben',
+    revision: 'Hoja de materiales sin aprobar: está en revisión',
+    devuelta: 'Hoja de materiales devuelta: hay que corregirla',
+  });
+
+  function describirRiesgoMateriales(materiales, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    const hoja = obtenerHoja({ materiales });
+    if (!usaHoja) return hoja && Array.isArray(hoja.items) && hoja.items.length > 0 ? null : 'Falta anotar qué material se pide';
+    if (!hoja) return 'Falta armar la hoja de materiales';
+    if (hoja.estado === 'aprobada') return null;
+    return RIESGO_HOJA[hoja.estado] || 'Hoja de materiales sin aprobar';
+  }
+
+  // ---------- loop_027: hoja aprobada imprimible (§6.1). Imprimir es leer: vale también en solo lectura (D-8) ----------
+  function puedeImprimirHoja(hoja, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    return usaHoja && Boolean(hoja) && hoja.estado === 'aprobada';
+  }
+
+  const describirMomento = (texto) => R.formatearFechaHora(R.leerMomentoTexto(texto));
+
+  function describirFechaQuirofanoImpresa(quirofano) {
+    const fecha = quirofano ? R.leerFechaTexto(quirofano.fecha) : null;
+    if (!fecha) return 'sin fecha';
+    return quirofano.aprobada ? E.formatearFecha(fecha) : `${E.formatearFecha(fecha)} (tentativa, sin aprobar)`;
+  }
+
+  function armarHojaImpresa({ paciente, hoja, contexto, impresoEl }, ajustes) {
+    if (!puedeImprimirHoja(hoja, ajustes)) throw new Error('Solo se imprime una hoja de materiales aprobada');
+    const alergias = String(paciente.alergias || '').trim();
+    return {
+      titulo: 'Hoja de materiales',
+      // Paso 3b (H-QA4-2): va en la cabecera de la tabla, que se repite en cada hoja: una hoja suelta vuelve a su paciente
+      identificacion: `${paciente.nombre} · Cédula ${paciente.cedula}`,
+      encabezado: [['Hospital', contexto.hospital], ['Servicio', contexto.servicio], ['Lista', contexto.lista], ['Paciente', paciente.nombre],
+        ['Cédula', paciente.cedula], ['Cirugía', paciente.cirugia], ['Fecha de quirófano', describirFechaQuirofanoImpresa(paciente.quirofano)]],
+      alergia: alergias ? { hay: true, texto: alergias } : { hay: false, texto: 'Alergias: ninguna anotada' },
+      columnas: ['N.º', 'Material', 'Cantidad', 'Quién lo pone', 'Nota'],
+      renglones: hoja.items.map((m, i) => ({
+        numero: i + 1, material: m.nombre, cantidad: m.cantidad, quienPone: QUIENES_PONEN[m.quienPone] || m.quienPone, nota: m.nota || '',
+      })),
+      aprobacion: hoja.aprobacion ? `Aprobada por ${hoja.aprobacion.nombre} el ${describirMomento(hoja.aprobacion.cuando)}` : 'Aprobada (sin firma registrada)',
+      recuadros: ['Tratante', 'Recibido por'],
+      lineasRecuadro: ['Nombre', 'Firma y sello', 'Fecha'],
+      pie: `QUIRO · maqueta con datos inventados · impresa el ${R.formatearFechaHora(impresoEl)}`,
+    };
+  }
+
   const api = Object.freeze({
     QUIENES_PONEN,
+    describirRiesgoMateriales,
+    puedeImprimirHoja,
+    armarHojaImpresa,
     MEDIOS_PEDIDO,
     ESTADOS_HOJA,
     validarMaterial,

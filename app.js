@@ -165,9 +165,19 @@
       titulo: 'El orden de la lista',
       parrafos: [
         '«Del que más espera»: la lista sale del paciente que más espera al que llegó último, como en la hoja de hoy.',
+        'Los de «Fecha en riesgo» se muestran arriba, en su propio grupo, con cualquier orden. Es solo un aviso: no les cambia su lugar.',
         '«Listos primero» solo cambia cómo la ve usted: primero los listos, luego los que tienen algo por caducar y al final a los que les falta algo. No mueve a nadie.',
         '«Poner primero» (en la ficha o en «Más acciones» de cada fila) sube al paciente al grupo «Puestos primero», arriba de la lista, y queda anotado quién lo hizo y cuándo. «Quitar de primero» lo devuelve a su lugar.',
         'QUIRO no decide a quién operar ni cambia el orden por su cuenta: lo decide una persona del equipo.',
+      ],
+    },
+    // loop_027 (D-83)
+    riesgo: {
+      titulo: 'Fecha en riesgo',
+      parrafos: [
+        'Avisa, solo en los pacientes que ya tienen fecha de quirófano, que algo puede hacer que la pierdan: un papel del chequeo que ya venció o que vence antes del día de la cirugía, o una hoja de materiales que falta, no está aprobada o fue devuelta.',
+        'El nombre va en rojo, con la etiqueta «Fecha en riesgo» y el motivo, y estos pacientes se muestran primero. No cambia su lugar en la lista: solo cómo se ve.',
+        'Lo que vence el mismo día de la cirugía todavía vale ese día: no avisa. Cuando se resuelve el motivo, el aviso desaparece solo.',
       ],
     },
     estados: {
@@ -212,7 +222,7 @@
     camposLista: {
       titulo: 'Datos que usa esta lista',
       parrafos: [
-        'Además de los datos básicos, cada lista puede llevar los suyos (ajuste 1.3). Este formulario de ejemplo pide el lado y las observaciones.',
+        'Además de los datos básicos, cada lista puede llevar los suyos (ajuste 1.3). Este formulario de ejemplo pide los teléfonos, el lado y las observaciones.',
         'Son opcionales: puede dejarlos vacíos.',
       ],
     },
@@ -239,6 +249,7 @@
       titulo: 'Sus listas',
       parrafos: [
         'La persona de ejemplo está en tres listas: dos en el Hospital General de Ejemplo (Traumatología y Cirugía general) y una en el Hospital Docente de Ejemplo, todos inventados. «Cambiar de lista» abre otra; todo lo que se ve (pacientes, equipo, ajustes) es de la lista abierta.',
+        'Quién ve cada lista: su tratante titular y las personas de su equipo que están activas. Un tratante no ve las listas de otros tratantes. Un postgradista ve solo las listas donde fue invitado y sigue activo, aunque sean de varios tratantes o de varios hospitales.',
         'El servicio, la lista y el hospital quedan siempre a la vista, para no trabajar en la lista equivocada.',
       ],
     },
@@ -256,6 +267,8 @@
         'Todos los del equipo ven a todos: nombre, papel, desde y hasta cuándo, y las bajas con su fecha.',
         `Cada persona entra con su propia cuenta: QUIRO no usa cuentas compartidas, porque así cada anotación queda firmada por quien la hizo. Para un postgradista, el fin se propone a ${AJ.mesesRotacionPropuesta} meses de su inicio y se puede cambiar.`,
         'Dar de baja cierra el acceso de esa persona; no borra nada de lo que anotó.',
+        'Quién ve esta lista: solo las personas de «En el equipo». Al dar de baja a alguien, o al terminar su rotación, deja de verla; lo que anotó se queda.',
+        'Al invitar a un postgradista se escriben su cédula, su nombre, su teléfono y hasta cuándo rota. Si ya tiene cuenta en QUIRO, se usa la suya: una persona, una sola cuenta. El tratante titular, o quien lleva la lista, puede corregir el nombre y el teléfono de un postgradista; cada uno corrige los suyos en «Mi cuenta».',
       ],
     },
     modo: {
@@ -413,8 +426,9 @@
   // ---------- Registro inicial a partir de los datos inventados ----------
   // Un paciente recién anotado: sin chequeo, sin material ni fecha (paso 1).
   // loop_022: cirugiaId (vínculo con la tabla de cirugías) y cie (código del diagnóstico, opcional) son del paciente.
+  // loop_027: teléfonos y alergias, opcionales; en blanco = no tiene.
   function crearPacienteNuevo(datos) {
-    return Object.assign({ cirugiaId: null, cie: null }, datos, {
+    return Object.assign({ cirugiaId: null, cie: null, telefono: '', telefonoFamiliar: '', alergias: '' }, datos, {
       chequeo: { examenes: { tomadosEl: null, venceEl: null }, autorizaciones: [], coberturaVenceEl: null },
       materiales: { hoja: null },
       quirofano: { fecha: null, aprobada: false, propuestaPor: null },
@@ -540,6 +554,12 @@
     }
   }
 
+  // loop_027 (§4.5): teléfonos y alergias inventados; quien no aparece en D.DATOS_CONTACTO, en blanco.
+  function crearDatosContacto(id) {
+    const c = Object.hasOwn(D.DATOS_CONTACTO, id) ? D.DATOS_CONTACTO[id] : {};
+    return { telefono: c.telefono || '', telefonoFamiliar: c.telefonoFamiliar || '', alergias: c.alergias || '' };
+  }
+
   function convertirCrudo(crudo) {
     const pg = firmantes.postgradista;
     const tr = firmantes.tratante;
@@ -575,6 +595,7 @@
       cirugia: crudo.cirugia,
       lado: '',
       observaciones: '',
+      ...crearDatosContacto(crudo.id),
       ingresoEl: aTexto(ingreso),
       chequeo: {
         examenes: { tomadosEl: aTexto(dias(crudo.chequeo.examenesTomadosHaceDias, -1)), venceEl: null },
@@ -600,7 +621,11 @@
   // ---------- loop_018: dos listas, su equipo, cambios de ajustes, plantillas del hospital y sesiones ----------
   const copiarItemsDe = (cirugia) => crearMaterialesDe(cirugia).map(({ nombre, quienPone, cantidad, nota }) => ({ nombre, quienPone, cantidad, nota }));
   const fechaHaceDias = (n) => aTexto(E.sumarDias(HOY, -n));
-  const nombreDeCuenta = (cuentaId) => D.CUENTAS[cuentaId].nombre;
+  // loop_027 (§5.5): las cuentas creadas al invitar y los datos corregidos viven en registro.cuentas y se unen al
+  // catálogo. Es una variable aparte porque crearRegistroInicial nombra cuentas antes de que exista el registro.
+  let cuentasRegistradas = {};
+  const obtenerCuentas = () => Q.unirCuentas(D.CUENTAS, cuentasRegistradas);
+  const nombreDeCuenta = (cuentaId) => obtenerCuentas()[cuentaId].nombre;
   const crearFirmante = (cuentaId, papel) => ({ papel, nombre: nombreDeCuenta(cuentaId), cuentaId, papelVisible: D.PERSONAS[papel].papelVisible });
 
   function crearRegistroLista(definicion) {
@@ -782,7 +807,17 @@
   // H-QA4c-5: el desplazamiento de la ventana no se restaura al recargar (la maqueta abre arriba; el «#» elige pantalla)
   if ('scrollRestoration' in globalThis.history) globalThis.history.scrollRestoration = 'manual';
 
-  let registro = leerRegistroGuardado() || crearRegistroInicial();
+  // loop_027 (§5.5): un solo lugar para poner un registro en uso. Los datos inventados se arman con los nombres del
+  // catálogo (por eso se vacían antes las cuentas del registro anterior); un guardado sin `cuentas` vale {} (§7).
+  function usarRegistro(crear) {
+    cuentasRegistradas = {};
+    const nuevo = crear();
+    if (!nuevo.cuentas) nuevo.cuentas = {};
+    cuentasRegistradas = nuevo.cuentas;
+    return nuevo;
+  }
+
+  let registro = usarRegistro(() => leerRegistroGuardado() || crearRegistroInicial());
   if (almacen.migrado) guardarRegistro(); // ya con el respaldo de la 4 en su clave
 
   // ---------- Lista abierta, sus ajustes y su contexto (loop_018, decisiones 7 a 9) ----------
@@ -889,6 +924,27 @@
     return entrada;
   }
 
+  // loop_027 (§5.3 a §5.5): cuentas creadas al invitar y datos corregidos. El nombre del equipo es una copia del de la
+  // cuenta: se pone al día en todas las listas. Lo ya firmado no se reescribe (R-4).
+  function guardarCuentas(registradas) {
+    registro.cuentas = registradas;
+    cuentasRegistradas = registradas;
+    const cuentas = obtenerCuentas();
+    Object.values(registro.listas).forEach((lista) => {
+      Object.keys(registradas).forEach((id) => { lista.equipo = Q.actualizarNombreEnEquipo(lista.equipo, id, cuentas[id].nombre); });
+    });
+    guardarRegistro();
+  }
+
+  // Un cambio de la propia cuenta queda en los movimientos del equipo de cada lista donde está esa cuenta.
+  function anotarCambioDeCuenta(cuentaId, que) {
+    const entrada = R.crearEntradaHistorial(que, obtenerPersona(), new Date());
+    Object.values(registro.listas).filter((lista) => lista.equipo.some((m) => m.cuentaId === cuentaId)).forEach((lista) => {
+      lista.equipoHistorial = R.agregarAlHistorial(lista.equipoHistorial, entrada);
+      lista.ultimaNovedad = entrada.cuando;
+    });
+  }
+
   function registrarCambioAjuste(entrada) {
     registro.cambiosAjustes = A.agregarCambio(registro.cambiosAjustes, entrada);
     actualizarAjustes();
@@ -969,6 +1025,11 @@
       ingresoHaceDias: E.calcularDiasEntre(ingresoFecha, HOY),
       indicadores,
       estadoGeneral: E.calcularEstadoPaciente(Object.values(indicadores)),
+      // loop_027 (D-83, §3.1): la fecha tentativa o aprobada, de hoy en adelante
+      fechaEnRiesgo: R.calcularFechaEnRiesgo({
+        fechaCirugia: quirofano.fecha, partesChequeo: indicadores.chequeo.partes,
+        motivoMateriales: M.describirRiesgoMateriales(p.materiales, AJ), cerrado: R.estaCerrado(p),
+      }, HOY),
     });
   }
 
@@ -1004,7 +1065,9 @@
     diaElegido: aTexto(HOY),
     borradorAnotar: null,
     borradorChequeo: null,
-    formularios: { anotar: crearEstadoFormulario(), chequeo: crearEstadoFormulario() },
+    // loop_027: «Modificar datos» de la ficha (teléfonos, alergia y observaciones)
+    borradorDatos: null,
+    formularios: { anotar: crearEstadoFormulario(), chequeo: crearEstadoFormulario(), datos: crearEstadoFormulario() },
     // loop_017: hoja de materiales abierta, su propuesta de plantilla y su formulario del pie; tarea «Para hoy» abierta.
     // loop_019: tareaAbierta es «desenlace» (el aviso rojo) o «avisos» (la franja); hojaDeshacer, el renglón recién quitado
     // con el tacho que todavía se puede deshacer (no se guarda: dura 8 segundos).
@@ -1097,6 +1160,8 @@
     obtenerTablas, obtenerTablasHospital, obtenerMotivos, contarUsos, obtenerChoques, registrarCambioTabla,
     // loop_025
     P, obtenerTablasCompletas, obtenerTablaPlantillas, registrarCambioPlantillas,
+    // loop_027
+    obtenerCuentas, guardarCuentas, anotarCambioDeCuenta,
   };
   ctx.lista = VISTAS.lista.crear(ctx);
   ctx.anotar = VISTAS.anotar.crear(ctx);
@@ -1230,7 +1295,7 @@
     ctx.ficha.cerrar(false);
     const hojaDescartada = ctx.materiales.descartarEdicion(); // lo no guardado de una hoja es de la lista que se deja
     registro.listaActiva = id;
-    Object.assign(vista, { texto: '', filtro: 'todos', desenlace: 'pendientes', fichaModo: null, borradorChequeo: null,
+    Object.assign(vista, { texto: '', filtro: 'todos', desenlace: 'pendientes', fichaModo: null, borradorChequeo: null, borradorDatos: null,
       hojaPacienteId: null, hojaModo: null, hojaError: null, propuesta: null, tareaAbierta: null, diaElegido: aTexto(HOY) });
     nodos.busqueda.value = '';
     if (vista.pantalla === 'materiales' || vista.pantalla === 'anotar') vista.pantalla = 'lista';
@@ -1275,9 +1340,9 @@
         const viejaRespaldada = almacen.versionViejaProtegida;
         almacen.versionViejaProtegida = false;
         borrarRegistroGuardado();
-        registro = crearRegistroInicial();
+        registro = usarRegistro(crearRegistroInicial);
         ctx.ficha.cerrar(false);
-        Object.assign(vista, { texto: '', filtro: 'todos', desenlace: 'pendientes', listosPrimero: false, fichaModo: null, borradorChequeo: null,
+        Object.assign(vista, { texto: '', filtro: 'todos', desenlace: 'pendientes', listosPrimero: false, fichaModo: null, borradorChequeo: null, borradorDatos: null,
           mes: { anio: HOY.getFullYear(), mes: HOY.getMonth() }, diaElegido: aTexto(HOY),
           hojaPacienteId: null, hojaModo: null, hojaError: null, propuesta: null, tareaAbierta: null });
         ctx.materiales.descartarEdicion();
@@ -1285,6 +1350,7 @@
         nodos.busqueda.value = '';
         ctx.anotar.reiniciar();
         ctx.equipo.reiniciar();
+        ctx.cuenta.reiniciar();
         ctx.ajustes.reiniciar();
         ctx.tablas.reiniciar();
         repintarTodo();
@@ -1307,6 +1373,7 @@
     // Lo no guardado de la hoja se firmaría con otro papel: se descarta y se avisa (§3 de la design note de loop_022).
     const hojaDescartada = ctx.materiales.descartarEdicion();
     ctx.equipo.reiniciar();
+    ctx.cuenta.reiniciar();
     ctx.ajustes.reiniciar();
     ctx.tablas.reiniciar(); // y al cambiar de papel
     if (vista.pantalla !== 'lista') pintarPantallaActual();
@@ -1509,7 +1576,7 @@
 
   // Atajos para revisar la maqueta sin clics (capturas, revisión y guion de prueba):
   // ?filtro=falta&buscar=rodilla&ficha=p4&ayuda=chequeo&menu=1&papel=tratante&desenlace=operados|salidos&orden=listos
-  // &editar=chequeo|proponer|dar|devolver|desenlace|llamada|salida&errores=1 (este último: «Guardar» con el formulario vacío)
+  // &editar=chequeo|proponer|dar|devolver|desenlace|llamada|salida|datos&errores=1 (este último: «Guardar» con el formulario vacío)
   // · ?hoja=p4&editar=pedido|devolver|plantilla · #anotar · #calendario · #medicion
   // loop_018: ?lista=l2 (abre la otra lista; queda guardado) · ?abrir=relevo|invitar|modo#equipo · #cuenta
   // · ?ver=cambios|preguntas&ajuste=8.1#ajustes (abre el formulario de ese ajuste, si el papel lo puede cambiar)
@@ -1558,9 +1625,10 @@
       const permisos = obtenerPermisos();
       const evaluado = obtenerVista(ficha);
       const sigue = !evaluado.operadoEl && !evaluado.salidaEl;
-      const destinos = { chequeo: 'chq-ex-tomados', proponer: 'ficha-fecha', dar: 'ficha-fecha', devolver: 'devolver-causa', desenlace: 'desenlace-que-0', llamada: 'llamada-dicho-material', salida: 'salida-motivo-0' };
+      const destinos = { chequeo: 'chq-ex-tomados', proponer: 'ficha-fecha', dar: 'ficha-fecha', devolver: 'devolver-causa', desenlace: 'desenlace-que-0', llamada: 'llamada-dicho-material', salida: 'salida-motivo-0', datos: 'dat-telefono' };
       const permitido = {
-        chequeo: sigue, proponer: sigue && permisos.proponerFecha, dar: sigue && permisos.darFecha,
+        chequeo: R.puedeAnotarChequeo(evaluado, permisos),
+        datos: R.puedeModificarDatosPaciente(evaluado, permisos), proponer: sigue && permisos.proponerFecha, dar: sigue && permisos.darFecha,
         devolver: sigue && permisos.devolverFecha && Boolean(evaluado.quirofano.fecha) && !evaluado.quirofano.aprobada,
         desenlace: sigue && permisos.anotarDesenlace && evaluado.indicadores.quirofano.estado === 'vencido',
         llamada: sigue && permisos.llamarPaciente && evaluado.quirofano.aprobada && evaluado.indicadores.quirofano.estado !== 'vencido',
@@ -1590,7 +1658,7 @@
   } catch (error) {
     almacen.descartado = true;
     borrarRegistroGuardado();
-    registro = crearRegistroInicial();
+    registro = usarRegistro(crearRegistroInicial);
     actualizarAjustes();
     actualizarContexto();
     evaluarTodos();

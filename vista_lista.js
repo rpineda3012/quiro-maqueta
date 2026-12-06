@@ -27,19 +27,35 @@
       ]);
     }
 
+    // loop_027 (§3.5): la etiqueta con ícono y palabra, y el primer motivo en palabras; la ficha los muestra todos.
+    function crearLineaRiesgo(riesgo) {
+      const mas = riesgo.motivos.length - 1;
+      const resto = mas === 0 ? '' : ` y ${mas === 1 ? '1 motivo más' : `${mas} motivos más`}`;
+      return crearElemento('span', { clase: 'fila-riesgo' }, [
+        crearElemento('span', { clase: 'etiqueta etiqueta--falta' }, [crearIcono('calendar-x'), 'Fecha en riesgo']),
+        crearElemento('span', { clase: 'fila-riesgo-motivo', texto: `${riesgo.motivos[0]}${resto}` }),
+      ]);
+    }
+
     function crearFila(paciente) {
       const general = paciente.estadoGeneral;
       const salido = Boolean(paciente.salidaEl) && !paciente.operadoEl;
       const operado = Boolean(paciente.operadoEl) || salido;
+      const riesgo = paciente.fechaEnRiesgo && paciente.fechaEnRiesgo.enRiesgo ? paciente.fechaEnRiesgo : null;
       // Decisión 21 de loop_015: dos datos de identidad en cada fila (nombre y cédula); la espera, al lado de la cédula
       const lineaIdentidad = crearElemento('span', { clase: 'fila-nombre-linea' }, [
         crearElemento('span', { clase: 'fila-cedula', texto: `Cédula ${paciente.cedula}` }),
         operado ? null : crearElemento('span', { clase: 'fila-espera', texto: `Espera ${E.describirTiempoEspera(paciente.ingresoHaceDias)}` }),
       ]);
       const datosPaciente = crearElemento('span', { clase: 'fila-paciente' }, [
-        crearElemento('span', { clase: 'fila-nombre', texto: paciente.nombre }),
+        crearElemento('span', { clase: riesgo ? 'fila-nombre fila-nombre--riesgo' : 'fila-nombre', texto: paciente.nombre }),
+        riesgo ? crearLineaRiesgo(riesgo) : null,
         lineaIdentidad,
-        crearElemento('span', { clase: 'fila-cirugia', texto: paciente.cirugia }),
+        // loop_027 (§4.4): la alergia junto a la cirugía; envuelve, nunca se recorta
+        crearElemento('span', { clase: 'fila-cirugia-linea' }, [
+          crearElemento('span', { clase: 'fila-cirugia', texto: paciente.cirugia }),
+          R.describirAlergias(paciente) ? I.crearLineaAlergia(paciente.alergias, 'fila-alergia') : null,
+        ]),
         paciente.puestoPrimero
           ? crearElemento('span', { clase: 'fila-puesto', texto: `Puesto primero por ${paciente.puestoPrimero.nombre}, ${ctx.describirMomento(paciente.puestoPrimero.cuando)}` })
           : null,
@@ -143,9 +159,12 @@
       return `Se muestran ${cantidad} de ${total} pendientes${que}`;
     }
 
-    function crearGrupo(id, titulo, nota, pacientes) {
+    // titulo: un texto o una lista de piezas (loop_027: ícono, texto y «?» del grupo «Fecha en riesgo»).
+    function crearGrupo(id, titulo, nota, pacientes, claseTitulo) {
+      const piezas = Array.isArray(titulo) ? titulo : [titulo];
       return crearElemento('section', { clase: 'grupo', 'aria-labelledby': titulo ? id : null, 'aria-label': titulo ? null : 'Pacientes' }, [
-        titulo ? crearElemento('h2', { clase: 'grupo-titulo', id }, [titulo, nota ? crearElemento('span', { clase: 'grupo-nota', texto: nota }) : null]) : null,
+        titulo ? crearElemento('h2', { clase: claseTitulo ? `grupo-titulo ${claseTitulo}` : 'grupo-titulo', id },
+          [...piezas, nota ? crearElemento('span', { clase: 'grupo-nota', texto: nota }) : null]) : null,
         crearElemento('ul', { clase: 'filas', role: 'list' }, pacientes.map(crearFila)),
       ]);
     }
@@ -265,20 +284,19 @@
       const enOperados = vista.desenlace === 'operados' || vista.desenlace === 'salidos';
       const base = { pendientes, operados, salidos }[vista.desenlace] || pendientes;
       const visibles = E.filtrarPacientes(base, { texto: vista.texto, filtro: enOperados ? 'todos' : vista.filtro });
-      const grupos = [];
-      if (enOperados) {
-        grupos.push(crearGrupo(`grupo-${vista.desenlace}`, null, null, visibles));
-      } else {
-        const { puestos, resto } = R.ordenarLista(visibles, { listosPrimero: vista.listosPrimero });
-        if (puestos.length > 0) {
-          grupos.push(crearGrupo('grupo-puestos', `Puestos primero (${puestos.length})`, 'Los puso una persona del equipo', puestos));
-          if (resto.length > 0) {
-            grupos.push(crearGrupo('grupo-resto', vista.listosPrimero ? 'El resto, listos primero' : 'El resto, del que más espera', null, resto));
-          }
-        } else {
-          grupos.push(crearGrupo('grupo-todos', null, null, resto));
-        }
-      }
+      // loop_027 (§3.4): los de «Fecha en riesgo» van primero, en su grupo y con el orden elegido; es solo cómo se ve:
+      // ordenarLista (el lugar por antigüedad de la ficha) no cambia. Paso 3b (H-QA4-1): el armado es la regla pura
+      // R.agruparPendientes; aquí solo se dibuja cada grupo con su título.
+      const dibujarGrupo = ({ id, cantidad, pacientes }) => ({
+        'grupo-riesgo': () => crearGrupo(id, [crearIcono('calendar-x'), `Fecha en riesgo (${cantidad})`, I.crearBotonAyuda('riesgo', 'fecha en riesgo')],
+          'Tienen fecha de quirófano y algo puede hacer que la pierdan', pacientes, 'grupo-titulo--riesgo'),
+        'grupo-puestos': () => crearGrupo(id, `Puestos primero (${cantidad})`, 'Los puso una persona del equipo', pacientes),
+        'grupo-resto': () => crearGrupo(id, vista.listosPrimero ? 'El resto, listos primero' : 'El resto, del que más espera', null, pacientes),
+        'grupo-todos': () => crearGrupo(id, null, null, pacientes),
+      })[id]();
+      const grupos = enOperados
+        ? [crearGrupo(`grupo-${vista.desenlace}`, null, null, visibles)]
+        : R.agruparPendientes(visibles, { listosPrimero: vista.listosPrimero }).map(dibujarGrupo);
       nodos.grupos.replaceChildren(...(visibles.length > 0 ? grupos : []));
       nodos.resultado.textContent = describirResultado(visibles.length, base.length);
       $('bloque-estado').hidden = enOperados;

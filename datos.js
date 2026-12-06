@@ -129,7 +129,8 @@
     crearPaciente(17, 55, 'Artrodesis de tobillo', 'Artrosis postraumática de tobillo derecho', 280, 180, [[MI, 88]], null, ['devuelta', null, null], [null, false]),
     crearPaciente(18, 50, 'Osteotomía tibial alta', 'Genu varo con artrosis medial izquierda', 190, 45, [[MI, 40]], null, [A, 3, 1], [-2, true]),
     crearPaciente(19, 69, 'Artroplastia total de rodilla', 'Gonartrosis bilateral, rodilla derecha', 520, 30, [[MI, 35], ['Cardiología', 15]], null, [A, 2, 2], [12, true]),
-    crearPaciente(20, 60, 'Liberación de dedo en gatillo', 'Dedo en gatillo, tercer dedo derecho', 75, 100, [], null, [A, null, null], [14, false]),
+    // loop_027 (D-13): hoja devuelta, para tener un ejemplo estable con «Fecha en riesgo» solo por materiales
+    crearPaciente(20, 60, 'Liberación de dedo en gatillo', 'Dedo en gatillo, tercer dedo derecho', 75, 100, [], null, ['devuelta', null, null], [14, false]),
     crearPaciente(21, 47, 'Osteosíntesis de meseta tibial', 'Fractura de meseta tibial izquierda', 7, 6, [[MI, 5]], null, [A, null, null], [1, true]),
     crearPaciente(22, 36, 'Reparación de tendón de Aquiles', 'Rotura de tendón de Aquiles derecho', 15, 14, [[MI, 87]], null, [A, 2, 1], [7, true]),
     crearPaciente(23, 66, 'Artroplastia total de cadera', 'Coxartrosis derecha', 365, 177, [[MI, 60]], null, [A, 2, 1], [4, true]),
@@ -192,8 +193,19 @@
     'Apendicectomía laparoscópica': [['Trocar de 10 mm', 'casa', 1], ['Trocar de 5 mm', 'casa', 2], ['Lazo de ligadura preformado', 'casa', 2], ['Bolsa de extracción', 'casa', 1]],
   });
 
-  // Motivo de la hoja devuelta (paciente 17) y medio de cada pedido (el resto, por chat).
-  const MOTIVO_HOJA_DEVUELTA = Object.freeze({ p17: 'Agregar el injerto óseo y confirmar cuántos tornillos canulados.' });
+  // Motivo de la hoja devuelta (pacientes 17 y 20) y medio de cada pedido (el resto, por chat).
+  const MOTIVO_HOJA_DEVUELTA = Object.freeze({ p17: 'Agregar el injerto óseo y confirmar cuántos tornillos canulados.', p20: 'Confirmar la medida de las vendas.' });
+
+  // Teléfonos y alergias inventados (loop_027). Quien no aparece: en blanco (no tiene / no se anotó).
+  const DATOS_CONTACTO = Object.freeze({
+    p1: Object.freeze({ telefono: '000 100 0001', telefonoFamiliar: '000 200 0001', alergias: 'Penicilina' }),
+    p5: Object.freeze({ telefono: '000 100 0005', telefonoFamiliar: '', alergias: 'Látex' }),
+    p12: Object.freeze({ telefono: '000 100 0012', telefonoFamiliar: '000 200 0012', alergias: '' }),
+    p15: Object.freeze({ telefono: '000 100 0015', telefonoFamiliar: '', alergias: 'Yodo (medio de contraste)' }),
+    p20: Object.freeze({ telefono: '', telefonoFamiliar: '000 200 0020', alergias: '' }),
+    p103: Object.freeze({ telefono: '000 100 0103', telefonoFamiliar: '', alergias: 'Penicilina' }),
+    p201: Object.freeze({ telefono: '000 100 0201', telefonoFamiliar: '', alergias: 'Látex' }),
+  });
   const PEDIDOS_POR_TELEFONO = Object.freeze(['p3', 'p9', 'p19']);
 
   // Plantillas de la lista (decisión 3), armadas por el postgradista; las del hospital van a loop_018.
@@ -577,7 +589,7 @@
   raiz.QuiroDatos = Object.freeze({
     AJUSTES_DE_PRUEBA, CONTEXTO, PERSONAS, PACIENTES, OPERADOS, TIPOS_CIRUGIA_BASE, CIRUGIAS_POR_ESPECIALIDAD, AUTORIZACIONES_BASE,
     LADOS, FECHAS_TENTATIVAS_EN_DIAS, ULTIMA_NOVEDAD_HACE_DIAS,
-    SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, PEDIDOS_POR_TELEFONO, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
+    SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, DATOS_CONTACTO, PEDIDOS_POR_TELEFONO, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
     ANTIAGREGANTES, LLAMADAS, LLAMADAS_OPERADOS, FECHAS_PASADAS,
     CUENTAS, CEDULAS_PARA_PROBAR, HOSPITALES, ESPECIALIDADES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
     PREGUNTAS_PARA_LA_PRUEBA, PLANTILLAS_HOSPITAL, DATOS_INVENTADOS_POR_LISTA, ACERCA_DE_QUIRO,

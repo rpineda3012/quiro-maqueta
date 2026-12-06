@@ -36,6 +36,8 @@
   --status-ready: var(--verde-9);    --status-ready-borde: var(--verde-7);    --status-ready-bg: var(--verde-3);    --status-ready-text: var(--verde-11);
   --status-expiring: var(--ambar-9); --status-expiring-borde: var(--ambar-7); --status-expiring-bg: var(--ambar-3); --status-expiring-text: var(--ambar-11);
   --status-missing: var(--rojo-9);   --status-missing-borde: var(--rojo-7);   --status-missing-bg: var(--rojo-3);   --status-missing-text: var(--rojo-11);
+  /* loop_027: nombre del paciente con «Fecha en riesgo» (rojo-9: 5,31:1 sobre la fila, 4,73:1 sobre la fila abierta) */
+  --texto-riesgo: var(--status-missing);
 
   /* Tipografía */
   --font-heading: "Noto Sans", Roboto, -apple-system, "SF Pro Text", "Segoe UI", Arial, sans-serif;
@@ -344,9 +346,9 @@ a.nav-item:hover { background: var(--banda-cromo); }
 .aviso-maqueta .segmento { background: transparent; border-color: var(--borde-cromo); color: var(--texto-cromo); }
 .aviso-maqueta .segmento:hover:not([aria-pressed="true"]) { background: var(--banda-cromo); border-color: var(--borde-cromo); }
 .aviso-maqueta .segmento[aria-pressed="true"] { background: var(--surface); border-color: var(--surface); color: var(--primary-dark); }
-.aviso-maqueta .ayuda { background: transparent; border-color: var(--texto-cromo); color: var(--texto-cromo); }
-.aviso-maqueta .ayuda:hover:not([aria-expanded="true"]) { background: var(--banda-cromo); }
-.aviso-maqueta .ayuda[aria-expanded="true"] { background: var(--surface); color: var(--primary-dark); }
+.aviso-maqueta .ayuda, .selector-lista .ayuda { background: transparent; border-color: var(--texto-cromo); color: var(--texto-cromo); }
+.aviso-maqueta .ayuda:hover:not([aria-expanded="true"]), .selector-lista .ayuda:hover:not([aria-expanded="true"]) { background: var(--banda-cromo); }
+.aviso-maqueta .ayuda[aria-expanded="true"], .selector-lista .ayuda[aria-expanded="true"] { background: var(--surface); color: var(--primary-dark); }
 @media (max-width: 1279px) {
   .aviso-maqueta-extra:not(.aviso-maqueta-extra--alerta) { display: none; }
 }
@@ -941,6 +943,8 @@ main:focus-visible { box-shadow: none; }
 .campo-form select:focus-visible,
 .campo-form textarea:focus-visible { box-shadow: var(--foco); border-color: var(--primary-dark); border-radius: var(--radius); }
 .campo-form [aria-invalid="true"] { border: 2px solid var(--status-missing); }
+/* Paso 3b de loop_027 (H3-2, H-QA4-3): de solo lectura (la cédula ya tiene cuenta) se ve distinto de un campo que se escribe */
+.campo-form input[readonly] { background: var(--background); border-style: dashed; cursor: default; }
 .campo-lectura { font-size: var(--texto-minimo); color: var(--foreground); font-variant-numeric: tabular-nums; min-height: 0; }
 .campo-lectura:empty { display: none; }
 .campo-error { display: grid; gap: var(--space-sm); justify-items: start; }
@@ -992,7 +996,7 @@ main:focus-visible { box-shadow: none; }
 /* ---------- Historial firmado (decisión 15) ---------- */
 .historial { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .historial-entrada { padding: var(--space-sm) 0 var(--space-sm) var(--space-md); border-left: 2px solid var(--border); }
-.historial-que { font-size: var(--texto-secundario); color: var(--foreground); }
+.historial-que { font-size: var(--texto-secundario); color: var(--foreground); white-space: pre-line; }
 .historial-firma { font-size: var(--texto-minimo); color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Calendario del quirófano (decisión 14) ---------- */
@@ -1166,6 +1170,8 @@ main:focus-visible { box-shadow: none; }
 .datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: 0; }
 .datos dt { color: var(--foreground-muted); font-size: var(--texto-secundario); }
 .datos dd { margin: 0; font-size: var(--texto-secundario); font-variant-numeric: tabular-nums; }
+/* Paso 3b de loop_027 (H-QA4-4): las observaciones se escriben en varias líneas; se muestran igual */
+.datos .dato-observaciones { white-space: pre-line; }
 
 /* ---------- Aviso (banda con borde izquierdo de estado) ---------- */
 .aviso {
@@ -1567,10 +1573,13 @@ main:focus-visible { box-shadow: none; }
 /* ======================= loop_018: cuenta, equipo y ajustes ======================= */
 
 /* ---------- Selector de lista (decisión 7): botón que despliega las listas, dentro del contexto ---------- */
-.selector-lista { display: grid; gap: var(--space-xs); margin-top: 2px; }
+/* loop_027: «Cambiar de lista» y su «?» (quién ve cada lista) en el mismo renglón; las opciones, debajo, a todo el ancho */
+.selector-lista { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: var(--space-xs); margin-top: 2px; }
+.selector-lista > .ayuda { margin-top: var(--space-xs); }
 .boton.boton-selector-lista { justify-self: start; margin-top: var(--space-xs); font-size: var(--texto-secundario); padding: 0 var(--space-sm-md); gap: var(--space-xs-sm); }
 /* Opciones de «Cambiar de lista»: panel de opciones sobre el cromo (§13.3) */
 .selector-lista-opciones {
+  grid-column: 1 / -1;
   list-style: none;
   margin: 0;
   padding: var(--space-xs);
@@ -1900,4 +1909,56 @@ main:focus-visible { box-shadow: none; }
   .marco, .columna-principal { height: auto; overflow: visible; }
   .marco { min-height: 100vh; }
   main, .lista { overflow: visible; min-height: auto; }
+}
+
+/* ======================= loop_027: «Fecha en riesgo», alergias y hoja impresa (DISENO_ALERTA_FICHA_EQUIPO.md) ======================= */
+/* ---------- Fecha en riesgo (§3.5): no depende del color (ícono, palabra, motivo y grupo con título) ---------- */
+.fila-nombre--riesgo { color: var(--texto-riesgo); }
+/* En la fila pulsada el rojo-9 baja a 4,40:1: pasa al rojo oscuro */
+.fila:active .fila-nombre--riesgo { color: var(--status-missing-text); }
+.fila-riesgo { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-sm); margin-top: 2px; min-width: 0; }
+.fila-riesgo .etiqueta .icono { width: calc(var(--icono-chico) - 2px); height: calc(var(--icono-chico) - 2px); }
+.fila-riesgo-motivo { font-size: var(--texto-minimo); color: var(--status-missing-text); overflow-wrap: anywhere; min-width: 0; }
+.grupo-titulo--riesgo { color: var(--status-missing-text); align-items: center; }
+.grupo-titulo--riesgo > .icono { align-self: center; }
+.aviso--riesgo > .icono { flex: none; margin-top: 2px; color: var(--status-missing); }
+.aviso--riesgo p { margin: 0; }
+
+/* ---------- Alergia (§4.4): triángulo del MASTER en rojo, siempre con «Alérgico a:»; envuelve, nunca se recorta ---------- */
+.fila-cirugia-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-sm); min-width: 0; }
+.alergia { color: var(--status-missing-text); font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.alergia .icono-estado { display: inline-block; vertical-align: -2px; margin-right: var(--space-xs); }
+.alergia .icono-estado .icono-forma { fill: var(--status-missing); stroke: var(--status-missing); }
+.fila-alergia { font-size: var(--texto-secundario); }
+.ficha-alergia { margin-top: var(--space-xs); font-size: var(--texto-normal); overflow-wrap: anywhere; }
+
+/* ---------- Hoja de materiales impresa (§6.3): solo con «Imprimir hoja»; Ctrl+P en otra pantalla imprime como antes ---------- */
+.hoja-impresion { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 15mm; }
+  /* Paso 3b de loop_027 (H-QA4-2): «Hoja N de M» al pie de cada hoja (márgenes de página: Chrome y Edge 131 o más nuevos) */
+  @page { @bottom-right { content: "Hoja " counter(page) " de " counter(pages); font-family: var(--font-body); font-size: var(--texto-minimo); color: var(--foreground-muted); } }
+  body.imprimiendo-hoja { background: var(--surface); }
+  body.imprimiendo-hoja > :not(#hoja-impresion) { display: none; }
+  body.imprimiendo-hoja .hoja-impresion { display: block; color: var(--foreground); background: var(--surface); font-size: var(--texto-normal); line-height: 1.4; }
+  .impresion-titulo { font-size: var(--texto-titulo); margin: 0 0 var(--space-sm); }
+  .impresion-encabezado { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--space-md); margin: 0 0 var(--space-sm); }
+  .impresion-encabezado dt { font-weight: 700; }
+  .impresion-encabezado dd { margin: 0; overflow-wrap: anywhere; }
+  .impresion-alergia { margin: 0 0 var(--space-md); font-size: var(--texto-subtitulo); }
+  .impresion-tabla { width: 100%; border-collapse: collapse; }
+  .impresion-tabla thead { display: table-header-group; }
+  .impresion-tabla tr, .impresion-encabezado, .impresion-alergia, .impresion-recuadros { break-inside: avoid; }
+  .impresion-tabla th, .impresion-tabla td { border: 1px solid var(--border-control); padding: var(--space-xs) var(--space-sm); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  /* La cabecera no se parte: «N.º» y «Cantidad» van en columnas angostas (1 %) */
+  .impresion-tabla th { font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+  .impresion-tabla .impresion-identificacion th { border: 0; padding: 0 0 var(--space-xs); font-weight: 400; color: var(--foreground-muted); white-space: normal; overflow-wrap: anywhere; }
+  .impresion-numero, .impresion-cantidad { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .impresion-aprobacion { margin: var(--space-md) 0; font-weight: 700; }
+  .impresion-recuadros { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
+  .impresion-recuadro { border: 1px solid var(--foreground); min-height: 45mm; padding: var(--space-sm); }
+  .impresion-recuadro h2 { font-size: var(--texto-subtitulo); margin: 0 0 var(--space-xs); }
+  .impresion-linea { display: flex; align-items: flex-end; gap: var(--space-sm); margin: var(--space-lg) 0 0; }
+  .impresion-linea::after { content: ""; flex: 1 1 auto; border-bottom: 1px solid var(--foreground); }
+  .impresion-pie { margin: var(--space-md) 0 0; font-size: var(--texto-minimo); color: var(--foreground-muted); }
 }

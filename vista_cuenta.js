@@ -10,8 +10,9 @@
 
   function crear(ctx) {
     const { D, Q, A, I, HOY, vista, $ } = ctx;
-    const { crearElemento, crearBotonAyuda, crearIcono, crearBotonIconoTexto } = I;
-    const estado = { todasLasAcciones: false };
+    const { crearElemento, crearBotonAyuda, crearIcono, crearBotonIconoTexto, crearCampo, mostrarErrorCampo } = I;
+    // corrigiendo (loop_027): el formulario «Corregir mis datos» está abierto
+    const estado = { todasLasAcciones: false, corrigiendo: false };
 
     const crearAvisoInfo = (hijos, extra) => crearElemento('div', Object.assign({ clase: 'aviso-info' }, extra || {}),
       [crearIcono('info', 20), crearElemento('div', { clase: 'aviso-info-texto' }, hijos)]);
@@ -23,14 +24,30 @@
     const obtenerSesiones = (cuentaId) => (Object.hasOwn(ctx.registroCompleto.sesiones, cuentaId) ? ctx.registroCompleto.sesiones[cuentaId] : []);
 
     // ---------- Mis datos (C.9: cédula; registro profesional opcional; entrada ligada al teléfono) ----------
+    // loop_027 (§5.4): cada persona corrige su nombre y su teléfono; la cédula no se cambia (D-12).
+    function crearFormMisDatos(cuenta) {
+      return crearElemento('form', { id: 'form-mis-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Corregir mis datos' }, [
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: 'mis-datos-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre }),
+          crearCampo({ id: 'mis-datos-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: ctx.R.MAXIMO_LETRAS_TELEFONO } }),
+        ]),
+        ctx.equipo.crearNotaCedula(cuenta.cedula, true),
+        crearElemento('div', { clase: 'acciones-form' }, [
+          crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'cancelar-mis-datos', texto: 'Cancelar' }),
+          crearBotonIconoTexto({ icono: 'save', texto: 'Guardar mis datos', clase: 'boton--principal', atributos: { type: 'submit' } }),
+        ]),
+      ]);
+    }
+
     function crearMisDatos(cuenta) {
       return crearSeccion('cuenta-datos-titulo', 'Mis datos', [
-        crearDatos([
+        estado.corrigiendo ? crearFormMisDatos(cuenta) : crearDatos([
           ['Nombre', cuenta.nombre],
           ['Cédula (inventada)', cuenta.cedula],
           ['Registro profesional', cuenta.registroProfesional || 'sin anotar (es opcional)'],
           ['Teléfono de la entrada', `${cuenta.telefono} (inventado)`],
         ]),
+        estado.corrigiendo ? null : crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'pencil', texto: 'Corregir mis datos', atributos: { id: 'cuenta-corregir-datos' } })]),
         crearAvisoInfo([crearElemento('strong', { texto: 'En la maqueta no hay contraseña ni entrada real.' }),
           ' En QUIRO la entrada va ligada a su teléfono, y cada persona entra con su propia cuenta: así cada anotación queda firmada por quien la hizo.']),
       ], { tema: 'cuenta', nombre: 'mi cuenta' });
@@ -102,8 +119,9 @@
       return entradas;
     }
 
-    function crearMisAcciones(nombre) {
-      const acciones = Q.listarAccionesDe(nombre, armarEntradas());
+    // Paso 3b (H3-1): con todos los nombres de la cuenta, para que corregir el nombre no esconda lo ya firmado.
+    function crearMisAcciones(cuenta) {
+      const acciones = Q.listarAccionesDe(Q.listarNombresDeCuenta(cuenta), armarEntradas());
       const visibles = estado.todasLasAcciones ? acciones : acciones.slice(0, ACCIONES_A_LA_VISTA);
       return crearSeccion('cuenta-acciones-titulo', `Mis acciones (${acciones.length})`, [
         crearElemento('p', { clase: 'nota', texto: 'Todo lo que usted firmó, en todas sus listas, como en el historial de cada paciente. Nada se borra; lo más reciente, arriba.' }),
@@ -129,7 +147,7 @@
 
     function pintar() {
       const persona = ctx.obtenerPersona();
-      const cuenta = D.CUENTAS[persona.cuentaId];
+      const cuenta = ctx.obtenerCuentas()[persona.cuentaId];
       const desplazamiento = $('cuenta-cuerpo').scrollTop;
       $('banda-cuenta').replaceChildren(crearElemento('div', { clase: 'tarjeta tarjeta--titulo cabecera-pagina' }, [crearElemento('div', {}, [
         crearElemento('h1', { id: 'titulo-cuenta', tabindex: '-1' }, ['Mi cuenta', crearBotonAyuda('cuenta', 'mi cuenta')]),
@@ -139,7 +157,7 @@
         crearMisDatos(cuenta),
         crearSesiones(persona.cuentaId),
         crearMisListas(persona.cuentaId),
-        crearMisAcciones(persona.nombre),
+        crearMisAcciones(cuenta),
         crearAcercaDe(),
       );
       $('cuenta-cuerpo').scrollTop = desplazamiento;
@@ -216,11 +234,53 @@
           estado.todasLasAcciones = !estado.todasLasAcciones;
           pintar();
           $('cuenta-mostrar-acciones').focus();
+        } else if (boton.id === 'cuenta-corregir-datos') {
+          estado.corrigiendo = true;
+          pintar();
+          $('mis-datos-nombre').focus();
+        } else if (boton.id === 'cancelar-mis-datos') {
+          estado.corrigiendo = false;
+          pintar();
+          $('cuenta-corregir-datos').focus();
         }
+      });
+      $('pantalla-cuenta').addEventListener('submit', (evento) => {
+        evento.preventDefault();
+        if (evento.target.id === 'form-mis-datos') guardarMisDatos();
       });
     }
 
-    return Object.freeze({ pintar, pintarSelectorLista, cerrarSelectorLista, conectarSelectorLista, conectarEventos });
+    // Lo ya firmado no se reescribe: «Mis acciones» lista lo firmado con el nombre actual (R-4).
+    function guardarMisDatos() {
+      const cuentaId = ctx.obtenerPersona().cuentaId;
+      const cuentas = ctx.obtenerCuentas();
+      const datos = { nombre: $('mis-datos-nombre').value, telefono: $('mis-datos-telefono').value };
+      const errores = Q.validarDatosCuenta(datos);
+      const ids = { nombre: 'mis-datos-nombre', telefono: 'mis-datos-telefono' };
+      Object.entries(ids).forEach(([clave, id]) => mostrarErrorCampo(id, errores[clave] || null));
+      const primero = Object.keys(ids).find((clave) => errores[clave]);
+      if (primero) {
+        $(ids[primero]).focus();
+        return;
+      }
+      const registradas = Q.corregirCuenta(ctx.registroCompleto.cuentas, cuentas, cuentaId, datos);
+      const cambios = Q.describirCambiosCuenta(cuentas[cuentaId], registradas[cuentaId]);
+      estado.corrigiendo = false;
+      if (cambios) {
+        ctx.guardarCuentas(registradas);
+        ctx.anotarCambioDeCuenta(cuentaId, `${registradas[cuentaId].nombre} corrigió sus datos: ${cambios}`);
+        ctx.guardarRegistro();
+        ctx.repintarTodo();
+      } else {
+        pintar();
+      }
+      $('cuenta-corregir-datos').focus();
+      ctx.mostrarAvisoBreve(cambios ? 'Quedaron sus datos.' : 'No había cambios en sus datos.');
+    }
+
+    const reiniciar = () => { estado.corrigiendo = false; };
+
+    return Object.freeze({ pintar, pintarSelectorLista, cerrarSelectorLista, conectarSelectorLista, conectarEventos, reiniciar });
   }
 
   raiz.QuiroVistaCuenta = Object.freeze({ crear });
