@@ -565,13 +565,17 @@
     return `${nombre}: vence el ${E.formatearFecha(parte.venceEl)}, ${cuando}`;
   }
 
+  // loop_029: ladoSinAnotar es opcional (ausente = false) y, si viene, va primero (D-L8): es el único motivo que puede
+  // terminar en operar del lado equivocado, y la fila de la lista muestra solo el primero.
   function calcularFechaEnRiesgo(datos, hoy) {
     if (!(hoy instanceof Date)) throw new Error('calcularFechaEnRiesgo necesita la fecha de hoy');
-    const { fechaCirugia, partesChequeo, motivoMateriales, cerrado } = datos || {};
+    const { fechaCirugia, partesChequeo, motivoMateriales, cerrado, ladoSinAnotar } = datos || {};
     if (!Array.isArray(partesChequeo)) throw new Error('calcularFechaEnRiesgo necesita las partes del chequeo en una lista');
+    if (ladoSinAnotar !== undefined && typeof ladoSinAnotar !== 'boolean') throw new Error('calcularFechaEnRiesgo necesita ladoSinAnotar como sí o no');
     if (cerrado || !fechaCirugia || E.calcularDiasEntre(hoy, fechaCirugia) < 0) return { enRiesgo: false, motivos: [] };
     const motivos = partesChequeo.map((parte) => describirMotivoParte(parte, hoy, fechaCirugia)).filter(Boolean);
     if (motivoMateriales) motivos.push(motivoMateriales);
+    if (ladoSinAnotar) motivos.unshift(MOTIVO_LADO_SIN_ANOTAR);
     return { enRiesgo: motivos.length > 0, motivos };
   }
 
@@ -682,6 +686,79 @@
     });
   }
 
+  // ---------- loop_029: el lado de la cirugía (DISENO_LADO_CIRUGIA.md §3) ----------
+  // Lista cerrada (D-L2): la validan la regla y el guardado. Se guarda tal cual, escrita completa (nunca una letra).
+  const LADOS = Object.freeze(['Derecho', 'Izquierdo', 'Bilateral', 'No aplica']);
+  const LADO_NO_APLICA = 'No aplica';
+  const MOTIVO_LADO_SIN_ANOTAR = 'Falta anotar el lado de la cirugía';
+  const MAXIMO_LETRAS_MOTIVO_LADO = 200;
+  const MENSAJE_ELEGIR_LADO = 'Elija el lado de la cirugía. Si no tiene lado, elija «No aplica».';
+  const MENSAJE_CIRUGIA_CON_LADO = 'Escriba la cirugía sin el lado: el lado se elige aparte, en «Lado».';
+  const ROTULO_SIN_ANOTAR = 'Lado: sin anotar';
+  // Sobre el texto normalizado (sin tildes, en minúsculas). Paso 3b (Q4-1): también lo abreviado, que se lee mal (lista
+  // «Do Not Use»): izq, izq., der., dcha, dcho, izda, izdo, bilat y una «d» o «i» sueltas como palabra.
+  const PALABRAS_DE_LADO = /\b(derech|izquierd|bilat|izq\b|der\.|dch[ao]\b|izd[ao]\b|[di]\b)/;
+
+  // Si la lista usa el lado lo dice el ajuste 1.3 que rige (D-L3), no una constante.
+  const usaLado = (ajustes) => exigirAjuste(ajustes, 'datosDeLaLista', 'lista').includes('lado');
+  const esLadoValido = (lado) => LADOS.includes(lado);
+  const faltaAnotarLado = (paciente, ajustes) => usaLado(ajustes) && !esLadoValido((paciente || {}).lado);
+
+  // La ÚNICA fuente del texto «cirugía + lado» (A1): toda vista y todo papel la usan. Un valor ajeno cuenta como sin
+  // anotar: no es un lado y no se muestra (A6).
+  function describirCirugiaConLado({ cirugia, lado } = {}, ajustes) {
+    if (typeof cirugia !== 'string') throw new Error('describirCirugiaConLado necesita la cirugía como texto');
+    let rotulo = null;
+    if (usaLado(ajustes) && lado !== LADO_NO_APLICA) rotulo = esLadoValido(lado) ? `Lado: ${lado}` : ROTULO_SIN_ANOTAR;
+    return { texto: rotulo ? `${cirugia} · ${rotulo}` : cirugia, cirugia, lado: rotulo, sinAnotar: rotulo === ROTULO_SIN_ANOTAR };
+  }
+
+  const validarLado = (lado, ajustes) => (usaLado(ajustes) && !esLadoValido(lado) ? MENSAJE_ELEGIR_LADO : null);
+
+  // La cirugía escrita a mano no trae el lado si la lista lo usa (D-L6, A5); sin el campo, el lado solo cabe en el texto.
+  const validarCirugiaSinLado = (texto, ajustes) => (usaLado(ajustes) && PALABRAS_DE_LADO.test(normalizarTexto(texto)) ? MENSAJE_CIRUGIA_CON_LADO : null);
+
+  // «Modificar datos» (M5): pasar de sin anotar a un lado también es un cambio y pide motivo (D-L4).
+  function validarCambioLado({ anterior, nuevo, motivo } = {}, ajustes) {
+    if (!usaLado(ajustes) || limpiarTexto(anterior) === limpiarTexto(nuevo)) return {};
+    if (!esLadoValido(nuevo)) return { lado: MENSAJE_ELEGIR_LADO };
+    const escrito = limpiarTexto(motivo);
+    if (escrito === '') return { motivoLado: 'Escriba por qué cambia el lado.' };
+    if (escrito.length > MAXIMO_LETRAS_MOTIVO_LADO) {
+      return { motivoLado: `El motivo lleva hasta ${MAXIMO_LETRAS_MOTIVO_LADO} letras; tiene ${escrito.length}.` };
+    }
+    return {};
+  }
+
+  // No muta: devuelve lo que la vista escribe y firma. Defensa en la regla, como aplicarDatosPaciente (A7).
+  function prepararCambioLado(paciente, borrador, permisos, ajustes) {
+    if (!puedeModificarDatosPaciente(paciente, permisos)) throw new Error('Los datos de este paciente no se pueden modificar');
+    if (!usaLado(ajustes)) return null;
+    // Un valor ajeno guardado antes cuenta como sin anotar (el guardado ya lo descarta: esto es solo defensa).
+    const anterior = esLadoValido(paciente.lado) ? paciente.lado : '';
+    const nuevo = limpiarTexto((borrador || {}).lado);
+    if (anterior === nuevo) return null;
+    const motivo = limpiarTexto((borrador || {}).motivoLado);
+    if (Object.keys(validarCambioLado({ anterior, nuevo, motivo }, ajustes)).length > 0) throw new Error('El cambio de lado no es válido');
+    const que = anterior
+      ? `Lado de la cirugía corregido: ${anterior} → ${nuevo}. Motivo: ${motivo}`
+      : `Lado de la cirugía anotado: ${nuevo} (antes sin anotar). Motivo: ${motivo}`;
+    return { anterior, nuevo, motivo, que };
+  }
+
+  // Lo que dicen los diálogos de las fechas y de «qué pasó» (§4, filas 7c a 8c).
+  function describirPacienteParaConfirmar(paciente, ajustes) {
+    const { texto } = describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, ajustes);
+    return `${paciente.nombre} · cédula ${paciente.cedula} (inventada) · ${texto}`;
+  }
+
+  // Los textos alrededor de la cirugía en la llamada (M11): el paciente participa en verificar el sitio (OMS 2009).
+  function describirConfirmacionLadoLlamada(partes) {
+    if (partes && partes.sinAnotar) return { antes: 'Pregúntele al paciente el lado de la cirugía: ', despues: '. Anótelo en «Modificar datos».' };
+    if (partes && partes.lado) return { antes: 'Confirme con el paciente la cirugía y el lado: ', despues: '.' };
+    return { antes: 'Confirme con el paciente la cirugía: ', despues: '.' };
+  }
+
   // ---------- Recordatorio de lista sin novedades (decisión 16; catálogo 1.4) ----------
   function calcularRecordatorio(ultimaNovedad, hoy, cerradoEl, ajustes) {
     const umbral = exigirAjuste(ajustes, 'diasRecordatorioSinNovedades');
@@ -765,6 +842,20 @@
     aplicarDatosPaciente,
     limpiarTexto,
     capitalizar,
+    LADOS,
+    LADO_NO_APLICA,
+    MOTIVO_LADO_SIN_ANOTAR,
+    MAXIMO_LETRAS_MOTIVO_LADO,
+    usaLado,
+    esLadoValido,
+    faltaAnotarLado,
+    describirCirugiaConLado,
+    validarLado,
+    validarCirugiaSinLado,
+    validarCambioLado,
+    prepararCambioLado,
+    describirPacienteParaConfirmar,
+    describirConfirmacionLadoLlamada,
   });
 
   raiz.QuiroReglas = api;

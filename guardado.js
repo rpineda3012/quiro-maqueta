@@ -311,6 +311,10 @@
   // solo en la 6.
   const esTextoOAusente = (v) => v === undefined || typeof v === 'string';
   const sonDatosContactoValidos = (p) => [p.telefono, p.telefonoFamiliar, p.alergias].every(esTextoOAusente);
+  // loop_029 (§9, D-L10): el lado y el último cambio de lado de la hoja se validan en la 6, sin subir la versión. Un lado
+  // ajeno («D») no se abre: nunca se muestra una abreviatura (A6).
+  const sonDatosLadoValidos = (p) => (p.lado === undefined || p.lado === '' || R.esLadoValido(p.lado))
+    && M.esCambioLadoValido(p.materiales && p.materiales.hoja ? p.materiales.hoja.cambioLado : undefined);
 
   function esRegistroV6Valido(g, catalogos) {
     exigirCatalogosV6(catalogos);
@@ -324,7 +328,7 @@
     // Un miembro, un pedido de acceso o una sesión con una cuenta creada al invitar vale: se valida contra la unión.
     const conCuentas = Object.assign({}, catalogos, { CUENTAS: Q.unirCuentas(catalogos.CUENTAS, g.cuentas) });
     return esRaizValida(g, VERSION_ACTUAL, conCuentas, catalogos.LISTAS, (lista, definicion) => esListaV5Valida(lista, definicion, g.tablasHospital, conCuentas)
-      && lista.pacientes.every(sonDatosContactoValidos));
+      && lista.pacientes.every((p) => sonDatosContactoValidos(p) && sonDatosLadoValidos(p)));
   }
 
   // La firma de lo que agrega el paso a la 6: la novedad más reciente de las listas de ese hospital.

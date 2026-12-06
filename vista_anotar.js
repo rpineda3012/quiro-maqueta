@@ -14,8 +14,11 @@
 (function iniciarVistaAnotar(raiz) {
   const ID_CAMPO_PACIENTE = Object.freeze({ nombre: 'pac-nombre', cedula: 'pac-cedula', edad: 'pac-edad', diagnostico: 'pac-diagnostico', cirugia: 'pac-cirugia' });
   const ID_CAMPO_CIE = 'pac-cie';
+  const ID_CAMPO_LADO = 'pac-lado';
   // loop_027 (§4.2): los teléfonos van al final del orden (son los últimos campos con error posible de la pantalla).
-  const ORDEN_CAMPOS = Object.freeze(['pac-nombre', 'pac-cedula', 'pac-edad', 'pac-diagnostico', ID_CAMPO_CIE, 'pac-cirugia', 'pac-telefono', 'pac-telefono-familiar']);
+  // loop_029 (§5): «Lado» va justo después de «Cirugía», en la pantalla, en el foco y en el resumen de errores.
+  const ORDEN_CAMPOS = Object.freeze(['pac-nombre', 'pac-cedula', 'pac-edad', 'pac-diagnostico', ID_CAMPO_CIE, 'pac-cirugia', ID_CAMPO_LADO, 'pac-telefono',
+    'pac-telefono-familiar']);
   const ID_CAMPO_CONTACTO = Object.freeze({ telefono: 'pac-telefono', telefonoFamiliar: 'pac-telefono-familiar' });
 
   function crear(ctx) {
@@ -48,13 +51,15 @@
 
     function crearZonaTipoLocal() {
       const titular = puedeAgregarALaTabla();
+      // loop_029 (§5): si la lista usa el lado, lo escrito no lo trae (D-L6)
+      const sinLado = R.usaLado(AJ) ? ' Sin el lado: el lado se elige aparte.' : '';
       return [
         crearBotonIconoTexto({ icono: 'plus', texto: titular ? 'Agregar tipo local' : 'Escribir otra cirugía',
           atributos: { id: 'boton-tipo-local', 'aria-expanded': 'false', 'aria-controls': 'tipo-local-zona' } }),
         crearElemento('div', { clase: 'tipo-local', id: 'tipo-local-zona', hidden: true }, [
           titular
-            ? crearCampo({ id: 'tipo-local', etiqueta: 'Nombre del tipo local', pista: 'Se agrega a la tabla de cirugías de esta lista, marcado «local». Lo del hospital no cambia.' })
-            : crearCampo({ id: 'tipo-local', etiqueta: 'Cirugía de este paciente', pista: `Queda solo en este paciente: no entra a la tabla. Para que se ofrezca a todos, pídale a ${nombreTitular()} que la agregue.` }),
+            ? crearCampo({ id: 'tipo-local', etiqueta: 'Nombre del tipo local', pista: `Se agrega a la tabla de cirugías de esta lista, marcado «local». Lo del hospital no cambia.${sinLado}` })
+            : crearCampo({ id: 'tipo-local', etiqueta: 'Cirugía de este paciente', pista: `Queda solo en este paciente: no entra a la tabla. Para que se ofrezca a todos, pídale a ${nombreTitular()} que la agregue.${sinLado}` }),
           crearElemento('div', { clase: 'acciones-form' }, [
             crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'boton-cancelar-tipo', texto: 'Cancelar' }),
             crearBotonIconoTexto({ icono: 'check', texto: titular ? 'Agregar a la lista' : 'Usar para este paciente', clase: 'boton--principal', atributos: { id: 'boton-agregar-tipo' } }),
@@ -123,10 +128,23 @@
       ctx.mostrarAvisoBreve('Se quitó el código. Es opcional: puede dejarlo vacío.');
     }
 
+    // loop_029 (§5): obligatorio y sin valor por defecto; a la derecha de «Cirugía» (el recuadro que marcó el dueño).
+    function crearCampoLado(b) {
+      const opciones = [crearElemento('option', { value: '', texto: 'Elija el lado' }),
+        ...R.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
+      return crearCampo({ id: ID_CAMPO_LADO, etiqueta: 'Lado', tipo: 'select', valor: b.lado, opcionesSelect: opciones,
+        pista: 'Derecho, izquierdo o bilateral. Si la cirugía no tiene lado, elija «No aplica».', ayuda: { tema: 'lado', nombre: 'lado de la cirugía' },
+        atributos: { 'data-dato': 'lado' } });
+    }
+
+    function crearCampoCirugiaYLado(b) {
+      const cirugia = crearCampo({ id: 'pac-cirugia', etiqueta: 'Cirugía', tipo: 'select', valor: b.cirugia, opcionesSelect: crearOpcionesCirugia(),
+        ayuda: { tema: 'tipoLocal', nombre: 'tipos de cirugía' } });
+      return R.usaLado(AJ) ? crearElemento('div', { clase: 'cirugia-y-lado' }, [cirugia, crearCampoLado(b)]) : cirugia;
+    }
+
     function pintar() {
       const b = vista.borradorAnotar;
-      const opcionesLado = [crearElemento('option', { value: '', texto: 'Sin anotar' }),
-        ...D.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
       const cuerpo = $('anotar-cuerpo');
       cuerpo.replaceChildren(
         I.crearResumenErrores('anotar-resumen'),
@@ -141,8 +159,7 @@
             crearCampoCie(b),
           ]),
           crearElemento('div', { clase: 'campo-cirugia' }, [
-            crearCampo({ id: 'pac-cirugia', etiqueta: 'Cirugía', tipo: 'select', valor: b.cirugia, opcionesSelect: crearOpcionesCirugia(),
-              ayuda: { tema: 'tipoLocal', nombre: 'tipos de cirugía' } }),
+            crearCampoCirugiaYLado(b),
             ...crearZonaTipoLocal(),
           ]),
           // loop_027 (D-84; D-10): dato de seguridad, en los datos básicos
@@ -152,13 +169,11 @@
           crearElemento('legend', {}, ['Datos que usa esta lista', crearBotonAyuda('camposLista', 'datos que usa esta lista')]),
           crearElemento('div', { clase: 'rejilla-campos' }, [
             ...I.crearCamposTelefonos({ telefono: 'pac-telefono', telefonoFamiliar: 'pac-telefono-familiar' }, b),
-            crearCampo({ id: 'pac-lado', etiqueta: 'Lado', tipo: 'select', valor: b.lado, opcional: true, opcionesSelect: opcionesLado }),
             crearCampo({ id: 'pac-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true }),
           ]),
         ]),
       );
       $('pac-cirugia').dataset.dato = 'cirugia';
-      $('pac-lado').dataset.dato = 'lado';
       $('pac-observaciones').dataset.dato = 'observaciones';
     }
 
@@ -172,6 +187,8 @@
       const b = vista.borradorAnotar;
       const errorCie = CIE.validarEleccionCie(b.cieEscrito, b.cieCodigo ? { codigo: b.cieCodigo } : null);
       if (errorCie) errores[ID_CAMPO_CIE] = errorCie;
+      const errorLado = R.validarLado(b.lado, AJ);
+      if (errorLado) errores[ID_CAMPO_LADO] = errorLado;
       Object.entries(R.validarDatosContacto(b)).forEach(([dato, mensaje]) => { errores[ID_CAMPO_CONTACTO[dato]] = mensaje; });
       if (!errores['pac-cedula']) {
         const repetido = R.buscarRepetidoPorCedula(ctx.registro.pacientes, vista.borradorAnotar.cedula);
@@ -206,7 +223,7 @@
         cie: b.cieCodigo ? { codigo: b.cieCodigo, version: ctx.obtenerTablasHospital().versionCie } : null,
         cirugia: b.cirugia,
         cirugiaId: T.vincularTexto(obtenerCirugias(), b.cirugia).id,
-        lado: b.lado,
+        lado: R.usaLado(AJ) ? b.lado : '',
         observaciones: b.observaciones.trim(),
         telefono: b.telefono.trim(),
         telefonoFamiliar: b.telefonoFamiliar.trim(),
@@ -327,6 +344,9 @@
       if (estado === 'retirado' && !titular) {
         return { existente: null, error: `«${elemento.nombre}» se retiró de la tabla: no se usa para pacientes nuevos. Elija otra o pídale a ${nombreTitular()} que la reactive.` };
       }
+      // loop_029 (M4, A5): lo escrito no trae el lado si la lista lo usa (el lado se elige en «Lado»)
+      const conLado = R.validarCirugiaSinLado(escrito, AJ);
+      if (conLado) return { existente: null, error: conLado };
       const errores = T.validarElemento('cirugias', { nombre: escrito }, titular ? ctx.obtenerChoques('cirugias', 'lista') : []);
       return { existente: null, error: errores ? errores.nombre : null };
     }

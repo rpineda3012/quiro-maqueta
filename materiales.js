@@ -25,6 +25,8 @@
     aprobar: { desde: ['revision'], hacia: 'aprobada', permiso: 'aprobarHoja' },
     devolver: { desde: ['revision'], hacia: 'devuelta', permiso: 'devolverHoja' },
     corregir: { desde: ['aprobada', 'revision'], hacia: 'borrador', permiso: 'armarHoja' },
+    // loop_029 (§7.1, DV-4): sin el freno de «pedida»: una hoja pedida con el lado viejo es justo el error que se ataja.
+    cambioDeLado: { desde: ['revision', 'aprobada'], hacia: 'borrador', permiso: 'armarHoja' },
   });
 
   const esClave = (mapa, clave) => typeof clave === 'string' && Object.hasOwn(mapa, clave);
@@ -626,7 +628,50 @@
     if (!usaHoja) return hoja && Array.isArray(hoja.items) && hoja.items.length > 0 ? null : 'Falta anotar qué material se pide';
     if (!hoja) return 'Falta armar la hoja de materiales';
     if (hoja.estado === 'aprobada') return null;
+    // loop_029 (M10): dice por qué hay que volver a mirarla, antes que la fila de su estado.
+    if (hoja.cambioLado) return 'Cambió el lado de la cirugía: hay que revisar la hoja de materiales y que la aprueben';
     return RIESGO_HOJA[hoja.estado] || 'Hoja de materiales sin aprobar';
+  }
+
+  // ---------- loop_029: el cambio de lado y la hoja (DISENO_LADO_CIRUGIA.md §7, M8, M9, §9) ----------
+  const ESTADOS_QUE_SOLO_ANOTAN = Object.freeze(['borrador', 'devuelta']);
+  const ESTADOS_CON_AVISO_LADO = Object.freeze(['borrador', 'devuelta', 'revision']);
+  const esLadoAnterior = (lado) => lado === '' || R.esLadoValido(lado);
+
+  function esCambioLadoValido(valor) {
+    if (valor === undefined || valor === null) return true;
+    if (typeof valor !== 'object' || Array.isArray(valor)) return false;
+    return esLadoAnterior(valor.anterior) && R.esLadoValido(valor.nuevo) && valor.anterior !== valor.nuevo
+      && esFirmaValida({ papel: valor.papel, nombre: valor.nombre, cuando: valor.cuando });
+  }
+
+  // cambio: lo que devolvió R.prepararCambioLado; firma: la misma persona y minuto que la entrada del paciente. No muta.
+  function devolverHojaPorCambioDeLado(hoja, cambio, permisos, firma, ajustes) {
+    const usaHoja = exigirAjuste(ajustes, 'usaHojaMateriales', 'siNo');
+    exigirFirma(firma);
+    const cambioLado = cambio && typeof cambio === 'object'
+      ? { anterior: cambio.anterior, nuevo: cambio.nuevo, papel: firma.papel, nombre: firma.nombre, cuando: firma.cuando } : null;
+    if (!cambioLado || !esCambioLadoValido(cambioLado)) throw new Error('Falta el cambio de lado: anterior y nuevo distintos');
+    // Sin hoja revisada (5.1 = no) no hay «enviada» ni «aprobada»: la hoja no cambia (DV-5).
+    if (!usaHoja || !hoja) return { hoja: hoja || null, volvioABorrador: false };
+    if (ESTADOS_QUE_SOLO_ANOTAN.includes(hoja.estado)) return { hoja: Object.assign({}, hoja, { cambioLado }), volvioABorrador: false };
+    if (!TRANSICIONES.cambioDeLado.desde.includes(hoja.estado)) throw new Error(`Una hoja en estado «${hoja.estado}» no se puede devolver por el cambio de lado`);
+    const estado = transicionarHoja(hoja.estado, 'cambioDeLado', permisos);
+    return { hoja: Object.assign({}, hoja, { estado, aprobacion: null, cambioLado }), volvioABorrador: true };
+  }
+
+  const describirLadoAnterior = (lado) => lado || 'sin anotar';
+
+  // El aviso se ve hasta que la hoja se aprueba de nuevo (D-L5): quien aprueba lo lee antes de aprobar.
+  function describirAvisoCambioLado(hoja) {
+    if (!hoja || !hoja.cambioLado || !ESTADOS_CON_AVISO_LADO.includes(hoja.estado)) return null;
+    const c = hoja.cambioLado;
+    const pedido = hoja.pedido
+      ? ` El material ya se pidió el ${describirMomento(hoja.pedido.cuando)}: confirme con quien lo recibe que corresponde al lado nuevo.` : '';
+    return {
+      titulo: 'Cambió el lado: revise la hoja.',
+      detalle: `Pasó de ${describirLadoAnterior(c.anterior)} a ${c.nuevo} el ${describirMomento(c.cuando)}, por ${c.nombre}.${pedido}`,
+    };
   }
 
   // ---------- loop_027: hoja aprobada imprimible (§6.1). Imprimir es leer: vale también en solo lectura (D-8) ----------
@@ -643,15 +688,33 @@
     return quirofano.aprobada ? E.formatearFecha(fecha) : `${E.formatearFecha(fecha)} (tentativa, sin aprobar)`;
   }
 
+  // loop_029, paso 3b (Q4-4, decisión del Director): en una lista que usa el lado, una hoja aprobada con el lado sin
+  // anotar no se imprime: va firmada a otra área y no debe salir con implantes sin lado. Cambia §8.1 solo para imprimir.
+  const MENSAJE_FRENO_LADO = 'Anote el lado de la cirugía antes de imprimir la hoja';
+
+  function describirFrenoImpresion({ paciente, hoja }, ajustes) {
+    const faltaLado = R.faltaAnotarLado(paciente, ajustes);
+    return faltaLado && puedeImprimirHoja(hoja, ajustes) ? MENSAJE_FRENO_LADO : null;
+  }
+
   function armarHojaImpresa({ paciente, hoja, contexto, impresoEl }, ajustes) {
     if (!puedeImprimirHoja(hoja, ajustes)) throw new Error('Solo se imprime una hoja de materiales aprobada');
+    const freno = describirFrenoImpresion({ paciente, hoja }, ajustes);
+    if (freno) throw new Error(freno);
     const alergias = String(paciente.alergias || '').trim();
+    // loop_029 (M12): el lado de este momento, con la misma regla que las pantallas (A1, A3).
+    const cirugia = R.describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, ajustes);
+    const base = `${paciente.nombre} · Cédula ${paciente.cedula}`;
     return {
       titulo: 'Hoja de materiales',
-      // Paso 3b (H-QA4-2): va en la cabecera de la tabla, que se repite en cada hoja: una hoja suelta vuelve a su paciente
-      identificacion: `${paciente.nombre} · Cédula ${paciente.cedula}`,
+      // Paso 3b (H-QA4-2): va en la cabecera de la tabla, que se repite en cada hoja: una hoja suelta vuelve a su paciente.
+      // loop_029 (D-L12): con el lado, una página suelta con implantes no queda sin lado.
+      identificacion: `${base}${cirugia.lado ? ` · ${cirugia.lado}` : ''}`,
+      // Paso 3b (Q4-2): las partes, para que la vista dibuje el lado en negrita (desde la página 2 es lo único que lo dice)
+      identificacionPartes: { base, lado: cirugia.lado },
+      cirugia,
       encabezado: [['Hospital', contexto.hospital], ['Servicio', contexto.servicio], ['Lista', contexto.lista], ['Paciente', paciente.nombre],
-        ['Cédula', paciente.cedula], ['Cirugía', paciente.cirugia], ['Fecha de quirófano', describirFechaQuirofanoImpresa(paciente.quirofano)]],
+        ['Cédula', paciente.cedula], ['Cirugía', cirugia.texto], ['Fecha de quirófano', describirFechaQuirofanoImpresa(paciente.quirofano)]],
       alergia: alergias ? { hay: true, texto: alergias } : { hay: false, texto: 'Alergias: ninguna anotada' },
       columnas: ['N.º', 'Material', 'Cantidad', 'Quién lo pone', 'Nota'],
       renglones: hoja.items.map((m, i) => ({
@@ -721,6 +784,10 @@
     corregirHoja,
     agregarRenglonesDePlantilla,
     copiarResolucionPropuestos,
+    devolverHojaPorCambioDeLado,
+    describirFrenoImpresion,
+    describirAvisoCambioLado,
+    esCambioLadoValido,
   });
 
   raiz.QuiroMateriales = api;

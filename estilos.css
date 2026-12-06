@@ -1944,6 +1944,19 @@ main:focus-visible { box-shadow: none; }
 .fila-alergia { font-size: var(--texto-secundario); }
 .ficha-alergia { margin-top: var(--space-xs); font-size: var(--texto-normal); overflow-wrap: anywhere; }
 
+/* ---------- loop_029: el lado de la cirugía (DISENO_LADO_CIRUGIA.md §10). Escrito completo y en negrita, nunca solo color
+   (WCAG 1.4.1); «sin anotar» además en rojo si sigue en la lista. No se parte: son dos palabras cortas. ---------- */
+.lado-cirugia { font-weight: 700; color: var(--foreground); white-space: nowrap; }
+.lado-cirugia--sin-anotar { color: var(--status-missing-text); }
+.lado-cirugia--neutro { color: var(--foreground); }
+/* Paso 3b (Q4-4): en lugar de «Imprimir hoja», qué falta para imprimirla; en palabras y en rojo oscuro, no solo color */
+.aviso-freno-imprimir { margin: 0; color: var(--status-missing-text); }
+/* «Anotar paciente»: Cirugía a la izquierda y Lado a la derecha, en el mismo renglón; se apilan bajo 768 px (y con zoom) */
+.cirugia-y-lado { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 240px); gap: var(--space-md); width: 100%; align-items: start; }
+@media (max-width: 767px) {
+  .cirugia-y-lado { grid-template-columns: minmax(0, 520px); }
+}
+
 /* ---------- Hoja de materiales impresa (§6.3): solo con «Imprimir hoja»; Ctrl+P en otra pantalla imprime como antes ---------- */
 .hoja-impresion { display: none; }
 @media print {
@@ -1957,6 +1970,8 @@ main:focus-visible { box-shadow: none; }
   .impresion-encabezado { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--space-md); margin: 0 0 var(--space-sm); }
   .impresion-encabezado dt { font-weight: 700; }
   .impresion-encabezado dd { margin: 0; overflow-wrap: anywhere; }
+  /* loop_029: en papel el color no cuenta; el lado se distingue por la negrita y la palabra «Lado:» */
+  .lado-cirugia { color: inherit; }
   .impresion-alergia { margin: 0 0 var(--space-md); font-size: var(--texto-subtitulo); }
   .impresion-tabla { width: 100%; border-collapse: collapse; }
   .impresion-tabla thead { display: table-header-group; }

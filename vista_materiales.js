@@ -125,10 +125,13 @@
           ]),
           crearBotonIconoTexto({ icono: 'arrow-left', texto: 'Volver a la ficha', atributos: { id: 'hoja-volver' } }),
         ]),
+        // loop_029 (§4, fila 3): la cirugía con su lado, con la misma pieza que las demás pantallas
         crearElemento('div', { clase: 'tarjeta tarjeta--datos' }, [
           crearElemento('p', { clase: 'hoja-identidad', id: 'hoja-identidad' }, [
             crearElemento('strong', { texto: paciente.nombre }),
-            ` · Cédula ${paciente.cedula} (inventada) · ${cirugia} · Quirófano: ${fecha}${describirCieBanda(paciente)}`,
+            ` · Cédula ${paciente.cedula} (inventada) · `,
+            I.crearCirugiaConLado(R.describirCirugiaConLado({ cirugia, lado: paciente.lado }, AJ), { cerrado: R.estaCerrado(paciente) }),
+            ` · Quirófano: ${fecha}${describirCieBanda(paciente)}`,
           ]),
           crearElemento('p', { clase: 'hoja-estado' }, [
             crearElemento('span', { clase: 'hoja-estado-rotulo', texto: 'Materiales:' }), estado.estado === 'neutro' ? null : crearEtiquetaEstado(estado),
@@ -143,6 +146,15 @@
       return crearElemento('div', Object.assign({ clase: 'aviso-info' }, extra || {}), [crearIcono('info', 20), crearElemento('div', { clase: 'aviso-info-texto' }, hijos)]);
     }
 
+    // Paso 3b de loop_029 (Q4-4): con el lado sin anotar en una lista que lo usa, el mensaje va en lugar del botón
+    function crearAccionImprimir(paciente, hoja) {
+      if (!M.puedeImprimirHoja(hoja, AJ)) return null;
+      const freno = M.describirFrenoImpresion({ paciente, hoja }, AJ);
+      return freno
+        ? crearElemento('p', { clase: 'aviso-freno-imprimir', id: 'hoja-imprimir-freno' }, [crearElemento('strong', { texto: freno })])
+        : crearBotonIconoTexto({ icono: 'clipboard-list', texto: 'Imprimir hoja', atributos: { id: 'hoja-imprimir' } });
+    }
+
     function crearAvisos(paciente, hoja) {
       const avisos = [];
       if (M.esHojaDeSoloLectura(paciente)) {
@@ -152,6 +164,12 @@
       if (!AJ.usaHojaMateriales) {
         avisos.push(crearAvisoInfo([crearElemento('strong', { texto: 'Esta lista no usa hoja revisada por el tratante' }),
           ' (ajuste 5.1): se anota qué se pide, cuándo y si llegó.']));
+      }
+      // loop_029 (§7.4): primero entre los avisos de estado: es el que pide volver a mirar los materiales
+      const cambioLado = AJ.usaHojaMateriales ? M.describirAvisoCambioLado(hoja) : null;
+      if (cambioLado) {
+        avisos.push(crearElemento('div', { clase: 'aviso aviso--falta', id: 'hoja-cambio-lado' }, [crearIconoEstado('falta', 20),
+          crearElemento('p', {}, [crearElemento('strong', { texto: cambioLado.titulo }), ' ', cambioLado.detalle])]));
       }
       if (!AJ.usaHojaMateriales) {
         // sin revisión: no hay devolución, envío ni aprobación que mostrar
@@ -171,7 +189,7 @@
         // loop_027 (§6.2): «Imprimir hoja» va aquí porque se ve en todo estado de la hoja aprobada, también en solo lectura.
         avisos.push(crearElemento('div', { clase: 'aviso aviso--listo aviso--imprimir' }, [crearIconoEstado('listo', 20),
           crearElemento('p', { texto: `Aprobada por ${hoja.aprobacion.nombre} el ${describirMomento(hoja.aprobacion.cuando)}.` }),
-          M.puedeImprimirHoja(hoja, AJ) ? crearBotonIconoTexto({ icono: 'clipboard-list', texto: 'Imprimir hoja', atributos: { id: 'hoja-imprimir' } }) : null]));
+          crearAccionImprimir(paciente, hoja)]));
       }
       const stock = M.calcularStockViejo(ctx.registro.stock.informadoEl, HOY, AJ);
       const textoStock = stock.sinDato ? 'No hay un listado de stock anotado.'
@@ -714,7 +732,8 @@
       hoja.estado = M.transicionarHoja(hoja.estado, accion, ctx.obtenerPermisos(), { pedida: Boolean(hoja.pedido) });
       const entrada = ctx.firmar(paciente, que);
       if (accion === 'enviar') hoja.envio = firmaDe(entrada);
-      if (accion === 'aprobar') hoja.aprobacion = firmaDe(entrada);
+      // loop_029 (D-L5): al aprobar se borra el cambio de lado; un «Corregir» posterior no resucita un aviso viejo
+      if (accion === 'aprobar') Object.assign(hoja, { aprobacion: firmaDe(entrada), cambioLado: null });
       vista.hojaError = null;
       ctx.guardarYRepintar();
       pintar(enfocar || '#titulo-materiales');
@@ -1246,12 +1265,18 @@
       const celda = (texto, clase) => crearElemento('td', { clase, texto });
       $('hoja-impresion').replaceChildren(
         crearElemento('h1', { clase: 'impresion-titulo', texto: m.titulo }),
-        crearElemento('dl', { clase: 'impresion-encabezado' }, m.encabezado.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }), crearElemento('dd', { texto: dd })])),
+        // loop_029 (§4, fila 4): la fila «Cirugía» con el lado en negrita (en papel el color no cuenta)
+        crearElemento('dl', { clase: 'impresion-encabezado' }, m.encabezado.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }),
+          dt === 'Cirugía' ? crearElemento('dd', {}, [I.crearCirugiaConLado(m.cirugia)]) : crearElemento('dd', { texto: dd })])),
         crearElemento('p', { clase: 'impresion-alergia' }, [m.alergia.hay ? I.crearLineaAlergia(m.alergia.texto) : m.alergia.texto]),
         crearElemento('table', { clase: 'impresion-tabla' }, [
           // Paso 3b (H-QA4-2): la primera fila de la cabecera (que se repite en cada hoja) dice de qué paciente es
           crearElemento('thead', {}, [
-            crearElemento('tr', { clase: 'impresion-identificacion' }, [crearElemento('th', { colspan: m.columnas.length, scope: 'colgroup', texto: m.identificacion })]),
+            // Paso 3b de loop_029 (Q4-2): el lado en negrita; desde la página 2 es lo único que dice el lado (m.identificacion, en partes)
+            crearElemento('tr', { clase: 'impresion-identificacion' }, [crearElemento('th', { colspan: m.columnas.length, scope: 'colgroup' }, [
+              m.identificacionPartes.base,
+              ...(m.identificacionPartes.lado ? [' · ', crearElemento('strong', { clase: 'lado-cirugia', texto: m.identificacionPartes.lado })] : []),
+            ])]),
             crearElemento('tr', {}, m.columnas.map((c) => crearElemento('th', { scope: 'col', texto: c }))),
           ]),
           crearElemento('tbody', {}, m.renglones.map((r) => crearElemento('tr', {}, [

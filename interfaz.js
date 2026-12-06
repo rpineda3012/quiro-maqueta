@@ -142,6 +142,17 @@
       caja.hidden = !hay;
     }
 
+    // loop_029 (§4): la ÚNICA pieza que dibuja «cirugía · Lado: …» con las partes de R.describirCirugiaConLado. Todo va
+    // como nodo de texto (A4). El lado en negrita (no solo color, WCAG 1.4.1); «sin anotar» en rojo si sigue en la lista
+    // y neutro si el paciente está cerrado (D-L11: nada que gestionar).
+    function crearCirugiaConLado(partes, { clase, cerrado } = {}) {
+      if (!partes || typeof partes.cirugia !== 'string') throw new Error('crearCirugiaConLado necesita la cirugía (de R.describirCirugiaConLado)');
+      let claseLado = 'lado-cirugia';
+      if (partes.sinAnotar) claseLado += cerrado ? ' lado-cirugia--neutro' : ' lado-cirugia--sin-anotar';
+      return crearElemento('span', { clase: clase ? `cirugia-con-lado ${clase}` : 'cirugia-con-lado' },
+        partes.lado ? [partes.cirugia, ' · ', crearElemento('strong', { clase: claseLado, texto: partes.lado })] : [partes.cirugia]);
+    }
+
     function crearBotonAyuda(tema, nombre) {
       return crearElemento('button', {
         type: 'button', clase: 'ayuda', 'data-ayuda': tema,
@@ -529,6 +540,7 @@
       oculto,
       crearLineaAlergia,
       pintarAlergiaCabecera,
+      crearCirugiaConLado,
       crearBotonAyuda,
       crearCampo,
       crearCamposTelefonos,

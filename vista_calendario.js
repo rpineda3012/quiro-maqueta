@@ -115,6 +115,8 @@
       ]);
     }
 
+    const describirCirugia = (p) => R.describirCirugiaConLado({ cirugia: p.cirugia, lado: p.lado }, AJ);
+
     function crearDetalleDia(cuenta) {
       const dia = vista.diaElegido;
       const fecha = leerFecha(dia);
@@ -135,7 +137,8 @@
       if (enDia.length > 0) {
         hijos.push(crearElemento('ul', { clase: 'dia-pacientes', 'aria-label': `Pacientes del ${describirFecha(dia)}` }, enDia.map((p) => crearElemento('li', { clase: 'dia-paciente' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--terciario dia-paciente-nombre', 'data-abrir-ficha': p.id }, [p.nombre]),
-          crearElemento('span', { clase: 'dia-paciente-datos', texto: `Cédula ${p.cedula} · ${p.cirugia}` }),
+          // loop_029 (§4, fila 5): la cirugía con su lado
+          crearElemento('span', { clase: 'dia-paciente-datos' }, [`Cédula ${p.cedula} · `, I.crearCirugiaConLado(describirCirugia(p))]),
           crearElemento('span', { clase: 'dia-paciente-estados' }, [
             p.quirofano.aprobada ? crearEtiqueta('listo', 'Autorizada') : crearEtiqueta('falta', 'Sin aprobar'),
             crearElemento('span', { clase: `fila-resumen fila-resumen--${p.estadoGeneral}` }, [crearIconoEstado(p.estadoGeneral), RESUMEN_GENERAL[p.estadoGeneral]]),
@@ -323,7 +326,8 @@
       ctx.guardarRegistro();
       ctx.evaluarTodos();
       pintar('#colocar-paciente');
-      ctx.mostrarAvisoBreve(`${paciente.nombre} quedó el ${describirFecha(dia)}, sin aprobar.`);
+      // loop_029 (§4, 7b; DV-2): colocar no tiene diálogo; el aviso breve dice la cirugía con su lado
+      ctx.mostrarAvisoBreve(`${paciente.nombre} (${describirCirugia(paciente).texto}) quedó el ${describirFecha(dia)}, sin aprobar.`);
     }
 
     function quitarDelDia(id) {
@@ -345,7 +349,8 @@
       ctx.pedirConfirmacion({
         titulo: `¿Aprobar la organización de ${mes}?`,
         texto: `Se autorizan ${sinAprobar.length === 1 ? '1 fecha' : `${sinAprobar.length} fechas`} sin aprobar. Cada una queda firmada en el historial de su paciente.`,
-        detalle: sinAprobar.map((p) => `${describirFecha(p.quirofano.fecha)} · ${p.nombre} · ${RESUMEN_GENERAL[p.estadoGeneral]}`),
+        // loop_029 (§4, 7e): cada línea con la cirugía y su lado
+        detalle: sinAprobar.map((p) => `${describirFecha(p.quirofano.fecha)} · ${p.nombre} · ${describirCirugia(p).texto} · ${RESUMEN_GENERAL[p.estadoGeneral]}`),
         accion: 'Aprobar el mes',
         alConfirmar: () => {
           sinAprobar.forEach((p) => {

@@ -99,7 +99,7 @@
         ['Diagnóstico', paciente.diagnostico],
         ['Código CIE-10', describirCiePaciente(paciente)],
         ['En la lista desde', `${E.formatearFecha(paciente.ingresoFecha)} · espera ${E.describirTiempoEspera(paciente.ingresoHaceDias)}`],
-        ['Lado (de esta lista)', paciente.lado || 'sin anotar'],
+        // loop_029 (D-L7): el lado ya no va aquí; vive con la cirugía en la cabecera fija (A1)
         ['Teléfono del paciente', paciente.telefono || 'sin anotar'],
         ['Teléfono de un familiar', paciente.telefonoFamiliar || 'sin anotar'],
         ['Alérgico a', paciente.alergias || 'sin anotar'],
@@ -114,17 +114,41 @@
     }
 
     function crearBorradorDatos(paciente) {
-      return { pacienteId: paciente.id, telefono: paciente.telefono || '', telefonoFamiliar: paciente.telefonoFamiliar || '', alergias: paciente.alergias || '',
-        observaciones: paciente.observaciones || '' };
+      return { pacienteId: paciente.id, lado: paciente.lado || '', motivoLado: '', telefono: paciente.telefono || '', telefonoFamiliar: paciente.telefonoFamiliar || '',
+        alergias: paciente.alergias || '', observaciones: paciente.observaciones || '' };
     }
 
-    const ID_CAMPO_DATOS = Object.freeze({ telefono: 'dat-telefono', telefonoFamiliar: 'dat-telefono-familiar' });
+    // loop_029 (§6): el resumen de errores sigue el orden de la pantalla: lado, motivo, teléfonos.
+    const ID_CAMPO_DATOS = Object.freeze({ lado: 'dat-lado', motivoLado: 'dat-lado-motivo', telefono: 'dat-telefono', telefonoFamiliar: 'dat-telefono-familiar' });
+    const ID_TELEFONOS = Object.freeze({ telefono: ID_CAMPO_DATOS.telefono, telefonoFamiliar: ID_CAMPO_DATOS.telefonoFamiliar });
+    const ladoGuardado = (pacienteId) => ctx.obtenerPaciente(pacienteId).lado || '';
+    const cambioElLado = (b) => (b.lado || '') !== ladoGuardado(b.pacienteId);
+    const enfocarAlModificarDatos = () => (R.usaLado(AJ) ? ID_CAMPO_DATOS.lado : ID_CAMPO_DATOS.telefono);
+
+    // loop_029 (§6): el lado de la cirugía con su motivo, que aparece solo al cambiarlo (como «llamada-toma-datos»).
+    function crearCamposLado(b) {
+      if (!R.usaLado(AJ)) return [];
+      const evaluado = ctx.obtenerVista(b.pacienteId);
+      const opciones = [...(ladoGuardado(b.pacienteId) ? [] : [crearElemento('option', { value: '', texto: 'Sin anotar' })]),
+        ...R.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
+      return [
+        crearElemento('p', { clase: 'texto-bloque', texto: `Cirugía: ${evaluado.cirugiaEtiqueta}` }),
+        crearCampo({ id: ID_CAMPO_DATOS.lado, etiqueta: 'Lado de la cirugía', tipo: 'select', valor: b.lado, opcionesSelect: opciones,
+          ayuda: { tema: 'lado', nombre: 'lado de la cirugía' }, atributos: { 'data-dato': 'lado' } }),
+        crearElemento('div', { id: 'dat-lado-motivo-zona', hidden: !cambioElLado(b) }, [
+          crearCampo({ id: ID_CAMPO_DATOS.motivoLado, etiqueta: 'Motivo del cambio de lado', valor: b.motivoLado,
+            pista: 'Por ejemplo: «se anotó mal» o «lo confirmó el paciente en la llamada».',
+            atributos: { maxlength: R.MAXIMO_LETRAS_MOTIVO_LADO, 'data-dato': 'motivoLado' } }),
+        ]),
+      ];
+    }
 
     function crearFormDatos() {
       const b = vista.borradorDatos;
       return crearElemento('form', { id: 'form-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Modificar datos del paciente' }, [
         I.crearResumenErrores('datos-resumen'),
-        crearElemento('div', { clase: 'rejilla-campos' }, I.crearCamposTelefonos(ID_CAMPO_DATOS, b)),
+        ...crearCamposLado(b),
+        crearElemento('div', { clase: 'rejilla-campos' }, I.crearCamposTelefonos(ID_TELEFONOS, b)),
         I.crearCampoAlergias('dat-alergias', b.alergias),
         crearCampo({ id: 'dat-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, atributos: { 'data-dato': 'observaciones' } }),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -135,9 +159,19 @@
     }
 
     function validarFormDatos() {
-      const errores = {};
-      Object.entries(R.validarDatosContacto(vista.borradorDatos)).forEach(([dato, mensaje]) => { errores[ID_CAMPO_DATOS[dato]] = mensaje; });
-      return errores;
+      const b = vista.borradorDatos;
+      const encontrados = Object.assign(
+        R.validarCambioLado({ anterior: ladoGuardado(b.pacienteId), nuevo: b.lado, motivo: b.motivoLado }, AJ),
+        R.validarDatosContacto(b),
+      );
+      // En el orden de la pantalla (WCAG 3.3.1): el resumen y el foco siguen este orden.
+      return Object.fromEntries(Object.keys(ID_CAMPO_DATOS).filter((dato) => encontrados[dato]).map((dato) => [ID_CAMPO_DATOS[dato], encontrados[dato]]));
+    }
+
+    // §7.2: la entrada del historial del paciente cuando su hoja vuelve a borrador por el cambio de lado.
+    function describirHojaVueltaPorLado(cambio, hojaAntes) {
+      const pedido = hojaAntes && hojaAntes.pedido ? `. El material ya se había pedido el ${describirMomento(hojaAntes.pedido.cuando)}` : '';
+      return `Hoja de materiales vuelta a borrador porque cambió el lado de la cirugía (${cambio.anterior || 'sin anotar'} → ${cambio.nuevo}): hay que revisarla y enviarla otra vez${pedido}`;
     }
 
     const pintarErroresDatos = (errores) => I.pintarErroresFormulario($('form-datos'), vista.formularios.datos, errores);
@@ -158,12 +192,27 @@
         cancelarModo(null);
         return;
       }
+      // loop_029 (§6): atómico. Primero lo que puede fallar (el cambio de lado y la hoja); si algo lanza aquí, el paciente y
+      // la hoja quedan como estaban. Después se escribe.
+      const cambio = R.prepararCambioLado(paciente, b, permisos, AJ);
+      const persona = ctx.obtenerPersona();
+      const firma = { papel: persona.papel, nombre: persona.nombre, cuando: R.convertirMomentoATexto(new Date()) };
+      const hojaAntes = paciente.materiales ? paciente.materiales.hoja : null;
+      const devuelta = cambio ? M.devolverHojaPorCambioDeLado(hojaAntes, cambio, permisos, firma, AJ) : null;
       const cambios = R.aplicarDatosPaciente(paciente, b, permisos);
+      if (cambio) {
+        paciente.lado = cambio.nuevo;
+        ctx.firmar(paciente, cambio.que);
+        if (paciente.materiales) paciente.materiales.hoja = devuelta.hoja;
+        if (devuelta.volvioABorrador) ctx.firmar(paciente, describirHojaVueltaPorLado(cambio, hojaAntes));
+      }
       cambios.forEach((que) => ctx.firmar(paciente, que));
       salirDeModo();
       ctx.guardarYRepintar();
       $('ficha-boton-datos').focus();
-      ctx.mostrarAvisoBreve(cambios.length ? `Se guardaron los datos de ${paciente.nombre}.` : 'No había cambios en los datos.');
+      let aviso = cambios.length || cambio ? `Se guardaron los datos de ${paciente.nombre}.` : 'No había cambios en los datos.';
+      if (devuelta && devuelta.volvioABorrador) aviso = `${aviso} Cambió el lado: la hoja de materiales volvió a borrador para revisarla.`;
+      ctx.mostrarAvisoBreve(aviso);
     }
 
     function calcularLugar(paciente) {
@@ -500,8 +549,10 @@
     function pintar(paciente) {
       const desplazamiento = nodos.fichaCuerpo.scrollTop;
       nodos.fichaTitulo.textContent = paciente.nombre;
-      // Dos identificadores y la cirugía en la cabecera fija: nunca se pierde de qué paciente es la ficha
-      $('ficha-identidad').textContent = `Cédula ${paciente.cedula} (inventada) · ${paciente.edad} años · ${paciente.cirugiaEtiqueta}`;
+      // Dos identificadores y la cirugía en la cabecera fija: nunca se pierde de qué paciente es la ficha.
+      // loop_029 (§4, fila 2): la cirugía con su lado; no se pierde al desplazar.
+      $('ficha-identidad').replaceChildren(`Cédula ${paciente.cedula} (inventada) · ${paciente.edad} años · `,
+        I.crearCirugiaConLado(R.describirCirugiaConLado({ cirugia: paciente.cirugiaEtiqueta, lado: paciente.lado }, AJ), { cerrado: R.estaCerrado(paciente) }));
       // loop_027 (§4.4): la alergia en la cabecera fija; en blanco, no se ve nada
       I.pintarAlergiaCabecera($('ficha-alergia'), paciente);
       // Los bloques que no aplican llegan como null: se filtran (replaceChildren pintaría «null»).
@@ -596,12 +647,14 @@
         salirDeModo();
         ctx.guardarYRepintar();
         $('ficha-proponer').focus();
-        ctx.mostrarAvisoBreve(`Se propuso el ${describirFecha(fecha)} para ${vistaPaciente.nombre}. Falta la autorización.`);
+        // loop_029 (§4, 7a; DV-2): proponer no tiene diálogo; el aviso breve dice la cirugía con su lado
+        const cirugia = R.describirCirugiaConLado({ cirugia: vistaPaciente.cirugia, lado: vistaPaciente.lado }, AJ).texto;
+        ctx.mostrarAvisoBreve(`Se propuso el ${describirFecha(fecha)} para ${vistaPaciente.nombre} (${cirugia}). Falta la autorización.`);
         return;
       }
       ctx.pedirConfirmacion({
         titulo: '¿Dar y autorizar esta fecha de cirugía?',
-        texto: `${vistaPaciente.nombre} · cédula ${vistaPaciente.cedula} (inventada) · ${vistaPaciente.cirugia}`,
+        texto: R.describirPacienteParaConfirmar(vistaPaciente, AJ),
         detalle: [`Fecha: ${describirFecha(fecha)}`, ...(motivo ? [`Fecha anterior: ${describirFecha(vistaPaciente.quirofano.fecha)}, movida. Motivo: ${describirMotivo(motivo)}`] : []),
           ...describirEstadoParaConfirmar(vistaPaciente)],
         accion: 'Dar y autorizar',
@@ -632,7 +685,7 @@
       const fecha = p.quirofano.fecha;
       ctx.pedirConfirmacion({
         titulo: '¿Autorizar la fecha de cirugía?',
-        texto: `${p.nombre} · cédula ${p.cedula} (inventada) · ${p.cirugia}`,
+        texto: R.describirPacienteParaConfirmar(p, AJ),
         detalle: [`Fecha: ${describirFecha(fecha)}`, `Propuesta por ${p.quirofano.propuestaPor ? p.quirofano.propuestaPor.nombre : 'el equipo'}.`, ...describirEstadoParaConfirmar(p)],
         accion: 'Autorizar',
         alConfirmar: () => {
@@ -712,7 +765,7 @@
           },
           'ficha-boton-chequeo': () => entrarEnModo('chequeo', 'chq-ex-tomados'),
           'boton-cancelar-chequeo': () => cancelarModo('ficha-boton-chequeo'),
-          'ficha-boton-datos': () => entrarEnModo('datos', 'dat-telefono'),
+          'ficha-boton-datos': () => entrarEnModo('datos', enfocarAlModificarDatos()),
           'boton-cancelar-datos': () => cancelarModo('ficha-boton-datos'),
           'boton-agregar-autorizacion': agregarAutorizacionAlBorrador,
           'ficha-proponer': () => entrarEnModo('proponer', 'ficha-fecha'),
@@ -758,12 +811,15 @@
         // loop_027: «Modificar datos». Como en Anotar, el error se ve al dejar el campo o al guardar, no al escribir por primera vez.
         if (evento.target.closest('#form-datos') && evento.target.dataset.dato && vista.borradorDatos) {
           vista.borradorDatos[evento.target.dataset.dato] = evento.target.value;
+          // loop_029 (§6): el motivo aparece al cambiar el lado y se oculta si vuelve al guardado; el foco no se mueve solo
+          if (evento.target.id === ID_CAMPO_DATOS.lado) $('dat-lado-motivo-zona').hidden = !cambioElLado(vista.borradorDatos);
           vista.formularios.datos.editados.add(evento.target.id);
           if (vista.formularios.datos.tocados.has(evento.target.id) || vista.formularios.datos.enviado) pintarErroresDatos(validarFormDatos());
         }
       });
       nodos.ficha.addEventListener('focusout', (evento) => {
-        if (evento.target.closest('#form-datos') && vista.formularios.datos.editados.has(evento.target.id)) {
+        // Paso 3b: al guardar, el repintado quita el campo con foco y dispara focusout cuando el borrador ya se descartó
+        if (evento.target.closest('#form-datos') && vista.borradorDatos && vista.formularios.datos.editados.has(evento.target.id)) {
           vista.formularios.datos.tocados.add(evento.target.id);
           pintarErroresDatos(validarFormDatos());
           return;

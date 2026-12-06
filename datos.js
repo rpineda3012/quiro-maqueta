@@ -72,9 +72,6 @@
   // Autorizaciones que puede pedir el médico (catálogo 2.1: dato del paciente, sin regla automática).
   const AUTORIZACIONES_BASE = Object.freeze(['Medicina Interna', 'Cardiología', 'Geriatría', 'Neumología', 'Anestesiología']);
 
-  // Dato que la lista de ejemplo usa además de los básicos (catálogo 1.3).
-  const LADOS = Object.freeze(['Derecho', 'Izquierdo', 'Bilateral', 'No aplica']);
-
   // Fechas tentativas de quirófano que dio quien reparte (QUIRO no reparte), en días desde hoy;
   // se suman a las fechas que ya tienen los pacientes. Un sábado o domingo pasa al lunes siguiente.
   const FECHAS_TENTATIVAS_EN_DIAS = Object.freeze([1, 3, 8, 10, 15, 17, 22, 24, 29, 31]);
@@ -207,6 +204,18 @@
     p201: Object.freeze({ telefono: '000 100 0201', telefonoFamiliar: '', alergias: 'Látex' }),
   });
   const PEDIDOS_POR_TELEFONO = Object.freeze(['p3', 'p9', 'p19']);
+
+  // Lado de cada paciente inventado de la lista l1 (loop_029), el que dice su diagnóstico. Quien no aparece: en blanco
+  // (sin anotar). p13 queda sin anotar a propósito: muestra «Lado: sin anotar» y el motivo nuevo de «Fecha en riesgo».
+  // La lista cerrada de valores vive en reglas.js (R.LADOS).
+  const LADOS_INVENTADOS = Object.freeze({
+    p1: 'Derecho', p2: 'Izquierdo', p3: 'Derecho', p4: 'Izquierdo', p5: 'Derecho', p6: 'Izquierdo', p7: 'Derecho',
+    p8: 'Izquierdo', p9: 'Derecho', p10: 'Bilateral', p11: 'Izquierdo', p12: 'Izquierdo', p14: 'Derecho', p15: 'Derecho',
+    p16: 'Izquierdo', p17: 'Derecho', p18: 'Izquierdo', p19: 'Derecho', p20: 'Derecho', p21: 'Izquierdo', p22: 'Derecho',
+    p23: 'Derecho', p24: 'Derecho',
+    p25: 'Derecho', p26: 'Derecho', p27: 'Izquierdo', p28: 'Izquierdo', p29: 'Derecho', // operados
+    p30: 'Izquierdo', p31: 'Izquierdo', // salieron
+  });
 
   // Plantillas de la lista (decisión 3), armadas por el postgradista; las del hospital van a loop_018.
   const PLANTILLAS = Object.freeze([
@@ -354,6 +363,9 @@
       opciones: Object.freeze({ vigencias: 'Vigencias del chequeo', desenlace: 'Desenlace y motivo de cada fecha', historia: 'Historia clínica', telefonos: 'Teléfonos del paciente y de familiares',
         lado: 'Lado', observaciones: 'Novedades u observaciones', mesCirugia: 'Fecha o mes de la cirugía' }),
       nota: 'Los básicos van siempre: nombres, cédula, edad, diagnóstico y cirugía.',
+      // loop_029 (D-L3): la maqueta ya decide con este ajuste si la lista usa el lado.
+      clave: 'datosDeLaLista',
+      seUsaEn: 'solo «Lado»: si la lista lo usa, se anota junto a la cirugía, es obligatorio y se ve donde se nombra la cirugía; los demás datos de este ajuste se siguen pidiendo siempre',
       limite: Object.freeze({ requeridos: Object.freeze(['vigencias', 'desenlace']), texto: 'No se quitan los datos que usan las reglas fijas (vigencias, 2.6; desenlace y motivo, 9.2).' }) },
     { id: '1.4', paso: '1', marca: SE_PUEDE, titulo: 'Recordatorio para poner al día la lista', niveles: ['lista'], tipo: 'dias', fabrica: 7, clave: 'diasRecordatorioSinNovedades',
       nota: 'Avisa si nadie anota nada en ese tiempo.', seUsaEn: 'el recordatorio «Sin novedades hace N días» de la lista de espera' },
@@ -588,8 +600,8 @@
 
   raiz.QuiroDatos = Object.freeze({
     AJUSTES_DE_PRUEBA, CONTEXTO, PERSONAS, PACIENTES, OPERADOS, TIPOS_CIRUGIA_BASE, CIRUGIAS_POR_ESPECIALIDAD, AUTORIZACIONES_BASE,
-    LADOS, FECHAS_TENTATIVAS_EN_DIAS, ULTIMA_NOVEDAD_HACE_DIAS,
-    SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, DATOS_CONTACTO, PEDIDOS_POR_TELEFONO, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
+    FECHAS_TENTATIVAS_EN_DIAS, ULTIMA_NOVEDAD_HACE_DIAS,
+    SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, DATOS_CONTACTO, PEDIDOS_POR_TELEFONO, LADOS_INVENTADOS, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
     ANTIAGREGANTES, LLAMADAS, LLAMADAS_OPERADOS, FECHAS_PASADAS,
     CUENTAS, CEDULAS_PARA_PROBAR, HOSPITALES, ESPECIALIDADES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
     PREGUNTAS_PARA_LA_PRUEBA, PLANTILLAS_HOSPITAL, DATOS_INVENTADOS_POR_LISTA, ACERCA_DE_QUIRO,

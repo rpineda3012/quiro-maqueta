@@ -100,6 +100,13 @@
       ]);
     }
 
+    // loop_029 (§4, fila 6; M11): la cirugía y su lado, para confirmarlos con el paciente (OMS 2009). Sin casilla (DV-6).
+    function crearLineaCirugia(paciente) {
+      const partes = R.describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, AJ);
+      const { antes, despues } = R.describirConfirmacionLadoLlamada(partes);
+      return crearElemento('p', { clase: 'texto-bloque', id: 'llamada-cirugia' }, [antes, I.crearCirugiaConLado(partes), despues]);
+    }
+
     function crearForm(paciente) {
       const a = paciente.antiagregante || { toma: null };
       const guion = armarGuion(paciente, a);
@@ -108,6 +115,7 @@
         I.crearResumenErrores('llamada-resumen'),
         crearElemento('p', { clase: 'texto-bloque' }, [crearElemento('strong', { texto: `Fecha: ${describirFecha(paciente.quirofano.fecha)}. ` }),
           'Llame usted al paciente y marque lo que le dijo; QUIRO no le escribe.']),
+        crearLineaCirugia(paciente),
         crearElemento('fieldset', { clase: 'grupo-campos grupo-campos--interno guion', id: 'llamada-guion', tabindex: '-1' }, [
           crearElemento('legend', { texto: 'Lo que hay que decirle en esta llamada' }),
           crearElemento('ul', { clase: 'guion-lista' }, [
@@ -190,7 +198,7 @@
       const motivo = { causa: 'pacienteDesiste' };
       ctx.pedirConfirmacion({
         titulo: `¿Sacar de la lista a ${paciente.nombre}?`,
-        texto: `${paciente.nombre} · cédula ${paciente.cedula} (inventada) · ${paciente.cirugia}`,
+        texto: R.describirPacienteParaConfirmar(paciente, AJ),
         detalle: [`Qué pasó en la llamada: ${R.RESULTADOS_LLAMADA[resultado]}.`, `Se cierra la fecha del ${describirFecha(paciente.quirofano.fecha)} como suspendida. Motivo: ${R.describirMotivo(motivo)}.`,
           'Sale de la lista: su fecha queda libre para otro paciente. Queda en el historial y en la medición.'],
         accion: 'Sacar de la lista',

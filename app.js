@@ -219,10 +219,20 @@
         'Pregunta para la prueba: ¿le sirve escribirla a mano, o prefiere pedirle al titular que la agregue?',
       ],
     },
+    // loop_029 (§5)
+    lado: {
+      titulo: 'Lado de la cirugía',
+      parrafos: [
+        'El lado va junto a la cirugía y se elige siempre: Derecho, Izquierdo, Bilateral o No aplica, si la cirugía no tiene lado. No viene elegido de antemano.',
+        'Se lee escrito completo en la lista, la ficha, la hoja de materiales (también la impresa), el calendario, la llamada de confirmación y las fechas. «No aplica» no agrega nada junto a la cirugía.',
+        'Se corrige en la ficha, con «Modificar datos» y un motivo; queda en el historial. Si la hoja de materiales ya estaba enviada o aprobada, vuelve a borrador para revisarla.',
+        'Esta lista usa el lado (ajuste 1.3). Operar del lado equivocado es un error que se previene verificando el sitio en cada paso (OMS, Lista de Verificación de la Seguridad de la Cirugía, 2009).',
+      ],
+    },
     camposLista: {
       titulo: 'Datos que usa esta lista',
       parrafos: [
-        'Además de los datos básicos, cada lista puede llevar los suyos (ajuste 1.3). Este formulario de ejemplo pide los teléfonos, el lado y las observaciones.',
+        'Además de los datos básicos, cada lista puede llevar los suyos (ajuste 1.3). Este formulario de ejemplo pide los teléfonos y las observaciones.',
         'Son opcionales: puede dejarlos vacíos.',
       ],
     },
@@ -426,9 +436,9 @@
   // ---------- Registro inicial a partir de los datos inventados ----------
   // Un paciente recién anotado: sin chequeo, sin material ni fecha (paso 1).
   // loop_022: cirugiaId (vínculo con la tabla de cirugías) y cie (código del diagnóstico, opcional) son del paciente.
-  // loop_027: teléfonos y alergias, opcionales; en blanco = no tiene.
+  // loop_027: teléfonos y alergias, opcionales; en blanco = no tiene. loop_029: el lado, en blanco = sin anotar.
   function crearPacienteNuevo(datos) {
-    return Object.assign({ cirugiaId: null, cie: null, telefono: '', telefonoFamiliar: '', alergias: '' }, datos, {
+    return Object.assign({ cirugiaId: null, cie: null, lado: '', telefono: '', telefonoFamiliar: '', alergias: '' }, datos, {
       chequeo: { examenes: { tomadosEl: null, venceEl: null }, autorizaciones: [], coberturaVenceEl: null },
       materiales: { hoja: null },
       quirofano: { fecha: null, aprobada: false, propuestaPor: null },
@@ -593,7 +603,8 @@
       edad: crudo.edad,
       diagnostico: crudo.diagnostico,
       cirugia: crudo.cirugia,
-      lado: '',
+      // loop_029 (§8.2): el lado inventado de la l1; quien no aparece, en blanco (sin anotar)
+      lado: Object.hasOwn(D.LADOS_INVENTADOS, crudo.id) ? D.LADOS_INVENTADOS[crudo.id] : '',
       observaciones: '',
       ...crearDatosContacto(crudo.id),
       ingresoEl: aTexto(ingreso),
@@ -1026,9 +1037,11 @@
       indicadores,
       estadoGeneral: E.calcularEstadoPaciente(Object.values(indicadores)),
       // loop_027 (D-83, §3.1): la fecha tentativa o aprobada, de hoy en adelante
+      // loop_029 (D-L8): el lado sin anotar en una lista que lo usa, primero
       fechaEnRiesgo: R.calcularFechaEnRiesgo({
         fechaCirugia: quirofano.fecha, partesChequeo: indicadores.chequeo.partes,
         motivoMateriales: M.describirRiesgoMateriales(p.materiales, AJ), cerrado: R.estaCerrado(p),
+        ladoSinAnotar: R.faltaAnotarLado(p, AJ),
       }, HOY),
     });
   }
@@ -1633,7 +1646,7 @@
       const permisos = obtenerPermisos();
       const evaluado = obtenerVista(ficha);
       const sigue = !evaluado.operadoEl && !evaluado.salidaEl;
-      const destinos = { chequeo: 'chq-ex-tomados', proponer: 'ficha-fecha', dar: 'ficha-fecha', devolver: 'devolver-causa', desenlace: 'desenlace-que-0', llamada: 'llamada-dicho-material', salida: 'salida-motivo-0', datos: 'dat-telefono' };
+      const destinos = { chequeo: 'chq-ex-tomados', proponer: 'ficha-fecha', dar: 'ficha-fecha', devolver: 'devolver-causa', desenlace: 'desenlace-que-0', llamada: 'llamada-dicho-material', salida: 'salida-motivo-0', datos: R.usaLado(AJ) ? 'dat-lado' : 'dat-telefono' };
       const permitido = {
         chequeo: R.puedeAnotarChequeo(evaluado, permisos),
         datos: R.puedeModificarDatosPaciente(evaluado, permisos), proponer: sigue && permisos.proponerFecha, dar: sigue && permisos.darFecha,

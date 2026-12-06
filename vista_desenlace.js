@@ -11,7 +11,7 @@
   const TITULOS_MARCA = Object.freeze({ evitable: 'Evitables', noEvitable: 'No evitables', porConfirmar: 'Por confirmar' });
 
   function crear(ctx) {
-    const { R, I, HOY, vista, $ } = ctx;
+    const { R, AJ, I, HOY, vista, $ } = ctx;
     const { crearElemento, crearCampo, crearGrupoOpciones, crearBotonIconoTexto, leerOpcionElegida, mostrarErrorCampo } = I;
     const { describirFecha } = ctx;
     const motivosActivos = () => ctx.obtenerMotivos();
@@ -202,7 +202,7 @@
       // Asesoría de loop_017 (NIST IR 7804; ISO 9241-110): confirmar antes de cerrar una fecha, con paciente y fecha.
       ctx.pedirConfirmacion({
         titulo: `¿Cerrar la fecha del ${describirFecha(p.quirofano.fecha)}?`,
-        texto: `${p.nombre} · cédula ${p.cedula} (inventada) · ${p.cirugia}`,
+        texto: R.describirPacienteParaConfirmar(p, AJ),
         detalle,
         accion: 'Cerrar la fecha',
         alConfirmar: () => {
@@ -315,7 +315,7 @@
       // Como las demás salidas: confirmar con paciente y cédula; el foco empieza en «Cancelar».
       ctx.pedirConfirmacion({
         titulo: `¿Sacar de la lista a ${paciente.nombre}?`,
-        texto: `${paciente.nombre} · cédula ${paciente.cedula} (inventada) · ${paciente.cirugia}`,
+        texto: R.describirPacienteParaConfirmar(paciente, AJ),
         detalle: [`Motivo: ${texto}.`, 'No tiene fecha de cirugía: no cuenta en la medición de fechas (M1).', 'Queda en «Salieron» y en el historial: no se borra.'],
         accion: 'Sacar de la lista',
         alConfirmar: () => {

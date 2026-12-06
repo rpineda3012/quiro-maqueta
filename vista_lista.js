@@ -51,9 +51,10 @@
         crearElemento('span', { clase: riesgo ? 'fila-nombre fila-nombre--riesgo' : 'fila-nombre', texto: paciente.nombre }),
         riesgo ? crearLineaRiesgo(riesgo) : null,
         lineaIdentidad,
-        // loop_027 (§4.4): la alergia junto a la cirugía; envuelve, nunca se recorta
+        // loop_027 (§4.4): la alergia junto a la cirugía; envuelve, nunca se recorta. loop_029 (§4, fila 1): con su lado
         crearElemento('span', { clase: 'fila-cirugia-linea' }, [
-          crearElemento('span', { clase: 'fila-cirugia', texto: paciente.cirugia }),
+          I.crearCirugiaConLado(R.describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, AJ),
+            { clase: 'fila-cirugia', cerrado: R.estaCerrado(paciente) }),
           R.describirAlergias(paciente) ? I.crearLineaAlergia(paciente.alergias, 'fila-alergia') : null,
         ]),
         paciente.puestoPrimero
