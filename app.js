@@ -1184,6 +1184,9 @@
     // El contexto vive una sola vez: en la barra lateral, o en la barra superior cuando está plegada. Con listas
     // en dos hospitales (tres listas desde loop_025), también el hospital (decisión 7 de loop_018).
     $('contexto-movil').textContent = `${D.CONTEXTO.servicio} · ${D.CONTEXTO.tratante} · ${D.CONTEXTO.hospital}`;
+    // loop_028: el hospital, en negrita, arriba del contenido de toda pantalla (un tratante trabaja en varios hospitales)
+    $('hospital-actual').replaceChildren(I.crearElemento('strong', { texto: D.CONTEXTO.hospital }),
+      ` · ${D.CONTEXTO.servicio} · ${D.CONTEXTO.lista}`);
     document.querySelectorAll('[data-icono]').forEach((nodo) => {
       nodo.replaceWith(I.crearIconoEstado(nodo.dataset.icono));
     });

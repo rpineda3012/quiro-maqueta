@@ -469,7 +469,7 @@
         texto: `${nombre} verá los datos de los pacientes de esta lista. Revise que sea la persona correcta.`,
         detalle: [existente ? `Quién: ${existente.nombre}, cédula ${existente.cedula}, con su propia cuenta (ya la tenía)`
           : `Quién: ${datos.nombre}, cédula ${datos.cedula}, teléfono ${datos.telefono}: se le crea su cuenta en QUIRO`,
-        `Papel: ${Q.PAPELES[datos.papel]}`, `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}`],
+        `Papel: ${Q.PAPELES[datos.papel]}`, `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}, ${ctx.obtenerHospital().nombre}`],
         accion: 'Dar acceso',
         alConfirmar: () => {
           const lista = ctx.registro;
@@ -572,7 +572,7 @@
       ctx.pedirConfirmacion({
         titulo: `¿Dar de baja a ${miembro.nombre}?`,
         texto: 'Se cierra su acceso a esta lista. No se borra nada de lo que anotó, y la baja queda a la vista de todos, con su fecha.',
-        detalle: [`${Q.PAPELES[miembro.papel]} · ${describirFechas(miembro)}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}`],
+        detalle: [`${Q.PAPELES[miembro.papel]} · ${describirFechas(miembro)}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}, ${ctx.obtenerHospital().nombre}`],
         accion: 'Dar de baja',
         alConfirmar: () => {
           lista.equipo = Q.darDeBaja(lista.equipo, id, HOY);

@@ -1617,6 +1617,18 @@ main:focus-visible { box-shadow: none; }
 .persona .nav-item { margin: 0 calc(-1 * var(--space-sm)); }
 
 /* ---------- Lista solo para mirar (decisión 4; D-9): aviso fijo bajo el aviso de maqueta ---------- */
+/* loop_028: el hospital de la lista abierta, a la vista en todas las pantallas */
+.hospital-actual {
+  margin: 0;
+  padding: var(--space-xs-sm) var(--relleno-pagina);
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-bottom: 1px solid var(--borde-informativo);
+  font-size: var(--texto-normal);
+  overflow-wrap: anywhere;
+}
+.hospital-actual strong { font-size: var(--texto-subtitulo); }
+
 .aviso-solo-mirar {
   display: flex;
   flex-wrap: wrap;
