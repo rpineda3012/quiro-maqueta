@@ -51,9 +51,11 @@
       const totalCirugias = conPlantillas.reduce((n, c) => n + c.cuenta, 0);
       const opcionesCirugia = [crearElemento('option', { value: TODAS, texto: `Todas las cirugías (${totalCirugias})` }),
         ...conPlantillas.map((c) => crearElemento('option', { value: c.id, texto: `${c.nombre} (${c.cuenta})` }))];
-      const cirugia = crearCampo({ id: 'plantillas-cirugia', etiqueta: 'Cirugía', tipo: 'select', opcionesSelect: opcionesCirugia, valor: estado.filtros.cirugiaId });
+      const cirugia = crearCampo({ id: 'plantillas-cirugia', etiqueta: 'Cirugía', tipo: 'select', opcionesSelect: opcionesCirugia, valor: estado.filtros.cirugiaId,
+        ancho: 'largo' });
       const busqueda = crearCampo({ id: 'plantillas-buscar', etiqueta: 'Buscar plantilla', tipo: 'search', opcional: true, valor: estado.filtros.texto,
-        pista: 'Por nombre de la plantilla o de la cirugía.' });
+        pista: 'Por nombre de la plantilla o de la cirugía.', ancho: 'largo' });
+      // loop_030 (§4.6): la especialidad (píldoras) en su renglón; cirugía y búsqueda, a medias en una rejilla
       return crearElemento('div', { clase: 'tarjeta tarjeta--filtros-plantillas', id: 'plantillas-filtros' }, [
         crearElemento('div', { clase: 'filtro-bloque' }, [
           crearElemento('p', { clase: 'filtro-titulo', id: 'plantillas-esp-rotulo', texto: 'Especialidad' }),
@@ -61,8 +63,7 @@
             crearElemento('button', { type: 'button', clase: 'segmento', 'data-plantillas-especialidad': id, 'aria-pressed': elegida === id ? 'true' : 'false' }, [
               texto, crearElemento('span', { clase: 'cuenta', texto: String(cuentas[id] || 0) }), I.oculto(cuentas[id] === 1 ? ' plantilla' : ' plantillas')]))),
         ]),
-        cirugia,
-        busqueda,
+        crearElemento('div', { clase: 'rejilla-campos' }, [cirugia, busqueda]),
       ]);
     }
 
@@ -155,12 +156,17 @@
       const atributos = (campo, extra) => Object.assign({ 'data-plantilla-renglon': i, 'data-campo-plantilla': campo }, extra || {});
       const opcionesQuien = [crearElemento('option', { value: '', texto: 'Elija quién' }),
         ...Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
+      // loop_030 (§4.6): 6 · 6 / 4 · 8 (paso 3b: el error de «Cantidad» no cabía en 3 renglones en el 4 · 3 · 2 · 3 de la variante
+      // V1); «Material» es texto fijo, así que su celda lleva el tamaño
       return crearElemento('li', { clase: 'material material--editable', 'data-material-plantilla': i }, [
-        crearElemento('div', { clase: 'renglon-plantilla' }, [
-          crearElemento('div', { clase: 'renglon-plantilla-nombre' }, [crearElemento('span', { clase: 'renglon-plantilla-rotulo', texto: 'Material' }), crearElemento('strong', { texto: nombre })]),
-          crearCampo({ id: `plantilla-h-quienPone-${i}`, etiqueta: rotulo('Quién lo pone'), tipo: 'select', opcionesSelect: opcionesQuien, valor: m.quienPone, atributos: atributos('quienPone') }),
-          crearCampo({ id: `plantilla-h-cantidad-${i}`, etiqueta: rotulo('Cantidad'), valor: String(m.cantidad), atributos: atributos('cantidad', { inputmode: 'numeric', clase: 'control-corto' }) }),
-          crearCampo({ id: `plantilla-h-nota-${i}`, etiqueta: rotulo('Nota'), opcional: true, valor: m.nota || '', atributos: atributos('nota') }),
+        crearElemento('div', { clase: 'rejilla-campos renglon-plantilla' }, [
+          crearElemento('div', { clase: I.armarClasesTamano({ clase: 'renglon-plantilla-nombre', ancho: 'largo' }) }, [
+            crearElemento('span', { clase: 'renglon-plantilla-rotulo', texto: 'Material' }), crearElemento('strong', { texto: nombre })]),
+          crearCampo({ id: `plantilla-h-quienPone-${i}`, etiqueta: rotulo('Quién lo pone'), tipo: 'select', opcionesSelect: opcionesQuien, valor: m.quienPone, atributos: atributos('quienPone'),
+            ancho: 'largo', enCompacto: 'mitad' }),
+          crearCampo({ id: `plantilla-h-cantidad-${i}`, etiqueta: rotulo('Cantidad'), valor: String(m.cantidad), atributos: atributos('cantidad', { inputmode: 'numeric' }),
+            ancho: 'medio' }),
+          crearCampo({ id: `plantilla-h-nota-${i}`, etiqueta: rotulo('Nota'), opcional: true, valor: m.nota || '', atributos: atributos('nota'), ancho: 'amplio' }),
         ]),
         crearElemento('span', { clase: 'material-quitar' }, [crearBotonIconoTexto({ icono: 'trash-2', texto: 'Quitar', clase: 'boton--fila',
           atributos: { 'data-plantilla-quitar-material': i }, textoOculto: ` ${m.nombre}` })]),
@@ -207,8 +213,9 @@
         crearElemento('h3', { id: 'form-plantilla-titulo', clase: 'hoja-seccion-titulo', tabindex: '-1', texto: previa ? `Modificar «${previa.nombre}»` : 'Agregar plantilla' }),
         crearElemento('p', { clase: 'nota', texto: 'Va al hospital: la ven todas sus listas, en la hoja de cada paciente de la misma especialidad. Propone y no decide.' }),
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'plantilla-h-nombre', etiqueta: 'Nombre', valor: borrador.nombre, pista: 'Hasta 120 letras; no se repite en el hospital.' }),
-          crearElemento('div', { clase: 'campo-cirugia-plantilla' }, [
+          crearCampo({ id: 'plantilla-h-nombre', etiqueta: 'Nombre', valor: borrador.nombre, pista: 'Hasta 120 letras; no se repite en el hospital.', ancho: 'largo' }),
+          // La celda es la caja que junta la cirugía con su especialidad
+          crearElemento('div', { clase: I.armarClasesTamano({ clase: 'campo-cirugia-plantilla', ancho: 'largo' }) }, [
             crearCampo({ id: 'plantilla-h-cirugia', etiqueta: 'Cirugía', tipo: 'select', opcionesSelect: crearOpcionesCirugia(cirugias, borrador.cirugiaId), valor: borrador.cirugiaId || '' }),
             crearElemento('p', { clase: 'nota', id: 'plantilla-h-especialidad', 'aria-live': 'polite', texto: describirEspecialidadBorrador() }),
           ]),
@@ -216,8 +223,8 @@
         crearElemento('div', { clase: 'plantilla-materiales' }, [
           crearElemento('h4', { clase: 'subtitulo-bloque', id: 'plantilla-h-materiales-titulo', texto: tituloMateriales() }),
           crearListaMateriales(),
-          I.crearCombobox({ id: 'plantilla-h-material', etiqueta: 'Agregar un material de la tabla', pista: 'Solo materiales activos de la tabla Materiales del hospital.',
-            buscar: buscarMaterial, alElegir: agregarMaterial }),
+          crearElemento('div', { clase: 'rejilla-campos' }, [I.crearCombobox({ id: 'plantilla-h-material', etiqueta: 'Agregar un material de la tabla',
+            pista: 'Solo materiales activos de la tabla Materiales del hospital.', buscar: buscarMaterial, alElegir: agregarMaterial, ancho: 'completo' })]),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar('plantillas-cancelar-form'),

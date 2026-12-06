@@ -84,28 +84,33 @@
     }
 
     // ---------- Formulario de un ajuste: el control según su tipo ----------
+    // loop_030 (§4.6): un número y un Sí/No van cortos (E1: los sigue «Por qué», a lo ancho); las listas de opciones, a lo ancho.
     function crearControl(definicion, resuelto) {
       const valor = estado.intento !== null ? estado.intento : A.convertirAEntrada(definicion, resuelto.valor);
       if (definicion.tipo === 'siNo') {
-        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor', tipo: 'radio', valor, opciones: [{ valor: 'si', texto: 'Sí' }, { valor: 'no', texto: 'No' }] });
+        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor', tipo: 'radio', valor, opciones: [{ valor: 'si', texto: 'Sí' }, { valor: 'no', texto: 'No' }],
+          ancho: 'medio' });
       }
       if (definicion.tipo === 'opcion') {
-        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor', tipo: 'radio', valor,
+        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor', tipo: 'radio', valor, ancho: 'completo',
           opciones: Object.entries(definicion.opciones).map(([clave, texto]) => ({ valor: clave, texto })) });
       }
       if (definicion.tipo === 'conjunto') {
-        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor (marque todos los que van)', tipo: 'checkbox',
+        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor (marque todos los que van)', tipo: 'checkbox', ancho: 'completo',
           opciones: Object.entries(definicion.opciones).map(([clave, texto]) => ({ valor: clave, texto, marcada: valor.includes(clave) })) });
       }
       const unidades = { dias: 'En días', meses: 'En meses', hora: 'Hora en punto, de 0 a 23' };
-      return crearCampo({ id: 'ajuste-valor', etiqueta: 'Nuevo valor', valor, pista: unidades[definicion.tipo], atributos: { inputmode: 'numeric', clase: 'control-corto' } });
+      // Paso 3b (regla de los 3 renglones): su error no cabe en un sexto; corto, y sigue siendo E1
+      return crearCampo({ id: 'ajuste-valor', etiqueta: 'Nuevo valor', valor, pista: unidades[definicion.tipo], atributos: { inputmode: 'numeric' }, ancho: 'corto' });
     }
 
     function crearFormAjuste(definicion, resuelto) {
       return crearElemento('form', { id: 'form-ajuste', clase: 'formulario-ficha', novalidate: true, 'aria-label': `Cambiar ${definicion.id}: ${definicion.titulo}` }, [
         crearElemento('p', { clase: 'texto-bloque', texto: `Se cambia en la lista «${ctx.obtenerDefinicionLista().nombre}». Hoy rige ${A.formatearValor(definicion, resuelto.valor)}.` }),
-        crearControl(definicion, resuelto),
-        crearCampo({ id: 'ajuste-porque', etiqueta: 'Por qué', tipo: 'textarea', opcional: true, pista: 'Queda en «Cambios de ajustes».' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearControl(definicion, resuelto),
+          crearCampo({ id: 'ajuste-porque', etiqueta: 'Por qué', tipo: 'textarea', opcional: true, pista: 'Queda en «Cambios de ajustes».', ancho: 'completo' }),
+        ]),
         estado.frenado ? crearElemento('div', { clase: 'aviso aviso--falta', role: 'alert', id: 'ajuste-frenado' }, [I.crearIconoEstado('falta', 20), crearElemento('p', {}, [
           crearElemento('strong', { texto: 'Se frenó: no pasa el límite de seguridad. ' }), estado.frenado, ' Quedó anotado en «Cambios de ajustes» y el valor no cambió.'])]) : null,
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -146,8 +151,11 @@
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'regia-titulo', texto: '¿Qué valor regía el …?' }),
         crearElemento('form', { id: 'form-regia', clase: 'formulario-ficha', novalidate: true, 'aria-labelledby': 'regia-titulo' }, [
           crearElemento('div', { clase: 'rejilla-campos' }, [
-            crearCampo({ id: 'regia-fecha', etiqueta: 'Día', tipo: 'date', valor: c ? c.fecha : ctx.aTexto(HOY), atributos: { max: ctx.aTexto(HOY) } }),
-            crearCampo({ id: 'regia-ajuste', etiqueta: 'Ajuste', tipo: 'select', valor: c ? c.ajusteId : '', opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija un ajuste' }), ...opciones] }),
+            // loop_030 (§4.6): 4 · 8; en compacto, «Día» entero (a medias dejaría medio renglón vacío antes de «Ajuste»)
+            crearCampo({ id: 'regia-fecha', etiqueta: 'Día', tipo: 'date', valor: c ? c.fecha : ctx.aTexto(HOY), atributos: { max: ctx.aTexto(HOY) },
+              ancho: 'medio', enCompacto: 'entero' }),
+            crearCampo({ id: 'regia-ajuste', etiqueta: 'Ajuste', tipo: 'select', valor: c ? c.ajusteId : '', opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija un ajuste' }), ...opciones],
+              ancho: 'amplio' }),
           ]),
           crearElemento('div', { clase: 'acciones-form' }, [crearBotonIconoTexto({ icono: 'search', texto: 'Consultar', clase: 'boton--principal', atributos: { type: 'submit' } })]),
         ]),

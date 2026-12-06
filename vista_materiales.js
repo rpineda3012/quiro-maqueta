@@ -232,8 +232,8 @@
         if (total === 0) return { opciones, anuncio: `No hay plantillas de ${especialidad} con «${CIE.acortarConsulta(texto)}».` };
         return { opciones, anuncio: `${resultados.length < total ? `${resultados.length} de ${total}` : total} ${total === 1 ? 'plantilla' : 'plantillas'}; use las flechas para elegir.` };
       };
-      return I.crearCombobox({ id: 'hoja-buscar-plantilla', etiqueta: `Buscar otra plantilla de ${especialidad}`, pista: 'Por nombre de la plantilla o de la cirugía.',
-        buscar, alElegir: proponerDesdePlantilla });
+      return crearElemento('div', { clase: 'rejilla-campos' }, [I.crearCombobox({ id: 'hoja-buscar-plantilla', etiqueta: `Buscar otra plantilla de ${especialidad}`,
+        pista: 'Por nombre de la plantilla o de la cirugía.', buscar, alElegir: proponerDesdePlantilla, ancho: 'completo' })]);
     }
 
     function crearSeccionPlantilla(paciente) {
@@ -354,6 +354,8 @@
 
     // Renglón editable (§8): descripción, cantidad, medida o nota y quién lo pone, en la misma pantalla. Cada rótulo dice
     // además, para el lector de pantalla, de qué material es («Cantidad de Vendas»).
+    // loop_030 (§4.3): una rejilla de 8 · 4 / 6 · 6 (paso 3b: el error de «Cantidad» no cabía en 3 renglones en el 4 · 2 · 3 · 3
+    // de la variante V1); en compacto, la descripción y quién lo pone a lo ancho, y cantidad y medida juntas.
     const idCampoRenglon = (idRenglon, campo) => `ren-${idRenglon}-${campo}`;
 
     function crearRenglonEditable(m, paciente) {
@@ -362,11 +364,14 @@
       const opcionesQuien = [crearElemento('option', { value: '', texto: 'Elija quién' }),
         ...Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
       return crearElemento('li', { clase: 'material material--editable', 'data-material': m.id }, [
-        crearElemento('div', { clase: 'renglon-campos' }, [
-          crearCampo({ id: idCampoRenglon(m.id, 'nombre'), etiqueta: rotulo('Descripción'), valor: m.nombre, atributos: atributos('nombre') }),
-          crearCampo({ id: idCampoRenglon(m.id, 'cantidad'), etiqueta: rotulo('Cantidad'), valor: String(m.cantidad), atributos: atributos('cantidad', { inputmode: 'numeric', clase: 'control-corto' }) }),
-          crearCampo({ id: idCampoRenglon(m.id, 'nota'), etiqueta: rotulo('Medida o nota'), opcional: true, valor: m.nota || '', atributos: atributos('nota') }),
-          crearCampo({ id: idCampoRenglon(m.id, 'quienPone'), etiqueta: rotulo('Quién lo pone'), tipo: 'select', opcionesSelect: opcionesQuien, valor: m.quienPone, atributos: atributos('quienPone') }),
+        crearElemento('div', { clase: 'rejilla-campos renglon-campos' }, [
+          crearCampo({ id: idCampoRenglon(m.id, 'nombre'), etiqueta: rotulo('Descripción'), valor: m.nombre, atributos: atributos('nombre'), ancho: 'amplio' }),
+          crearCampo({ id: idCampoRenglon(m.id, 'cantidad'), etiqueta: rotulo('Cantidad'), valor: String(m.cantidad), atributos: atributos('cantidad', { inputmode: 'numeric' }),
+            ancho: 'medio' }),
+          crearCampo({ id: idCampoRenglon(m.id, 'nota'), etiqueta: rotulo('Medida o nota'), opcional: true, valor: m.nota || '', atributos: atributos('nota'),
+            ancho: 'largo', enCompacto: 'mitad' }),
+          crearCampo({ id: idCampoRenglon(m.id, 'quienPone'), etiqueta: rotulo('Quién lo pone'), tipo: 'select', opcionesSelect: opcionesQuien, valor: m.quienPone,
+            atributos: atributos('quienPone'), ancho: 'largo' }),
         ]),
         crearElemento('span', { clase: 'material-quitar' }, [crearTacho({ 'data-quitar-material': m.id }, m.nombre)]),
         crearMarcaRenglon(m, paciente),
@@ -449,14 +454,18 @@
         : `Por nombre, sin tildes ni mayúsculas. Si no está, la última opción lo escribe como material nuevo: queda propuesto hasta que ${nombreTitular()} lo acepte.`;
       return crearElemento('section', { clase: 'hoja-seccion', id: 'hoja-agregar', 'aria-labelledby': 'hoja-agregar-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-agregar-titulo' }, ['Agregar un material', crearBotonAyuda('propuesto', 'materiales de la tabla y propuestos')]),
-        I.crearCombobox({ id: 'material-buscar', etiqueta: 'Buscar en la tabla de materiales', pista, buscar: buscarMateriales, alElegir: elegirMaterial }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          I.crearCombobox({ id: 'material-buscar', etiqueta: 'Buscar en la tabla de materiales', pista, buscar: buscarMateriales, alElegir: elegirMaterial, ancho: 'completo' }),
+        ]),
         crearElemento('form', { id: 'form-material', clase: 'formulario-ficha material-nuevo', novalidate: true, hidden: true, 'aria-labelledby': 'material-nuevo-titulo' }, [
           crearElemento('h3', { clase: 'subtitulo-bloque', id: 'material-nuevo-titulo', tabindex: '-1', texto: permisos.editarLista ? 'Material nuevo para la tabla de esta lista' : 'Material nuevo (queda propuesto)' }),
           crearElemento('div', { clase: 'rejilla-campos' }, [
-            crearCampo({ id: 'material-nombre', etiqueta: 'Descripción', pista: 'Nombre genérico, sin marcas.' }),
-            crearCampo({ id: 'material-quien', etiqueta: 'Quién lo pone', tipo: 'select', opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' } }),
-            crearCampo({ id: 'material-cantidad', etiqueta: 'Cantidad', valor: '1', atributos: { inputmode: 'numeric', clase: 'control-corto' } }),
-            crearCampo({ id: 'material-nota', etiqueta: 'Medida o nota', opcional: true, pista: 'Por ejemplo, la medida.' }),
+            crearCampo({ id: 'material-nombre', etiqueta: 'Descripción', pista: 'Nombre genérico, sin marcas.', ancho: 'largo' }),
+            // Paso 3b (regla de los 3 renglones): el error de «Cantidad» pide un tercio; 6 · 6 / 4 · 8
+            crearCampo({ id: 'material-quien', etiqueta: 'Quién lo pone', tipo: 'select', opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' },
+              ancho: 'largo', enCompacto: 'mitad' }),
+            crearCampo({ id: 'material-cantidad', etiqueta: 'Cantidad', valor: '1', atributos: { inputmode: 'numeric' }, ancho: 'medio' }),
+            crearCampo({ id: 'material-nota', etiqueta: 'Medida o nota', opcional: true, pista: 'Por ejemplo, la medida.', ancho: 'amplio' }),
           ]),
           crearElemento('div', { clase: 'acciones-form' }, [
             crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'material-nuevo-cancelar', texto: 'Cancelar' }),
@@ -498,14 +507,14 @@
       }
       const elegido = crearElegidoCie(paciente);
       return crearElemento('section', { clase: 'hoja-seccion', id: 'hoja-seccion-cie', 'aria-labelledby': 'hoja-cie-titulo' }, [titulo, diagnostico,
-        I.crearCombobox({
-          id: 'hoja-cie', etiqueta: `Código ${nombreVersionCie()} del diagnóstico`, opcional: true, valor: leerCiePaciente(paciente),
+        crearElemento('div', { clase: 'rejilla-campos' }, [I.crearCombobox({
+          id: 'hoja-cie', etiqueta: `Código ${nombreVersionCie()} del diagnóstico`, opcional: true, valor: leerCiePaciente(paciente), ancho: 'completo',
           pista: `Busque por palabras o por código (s820 encuentra S82.0) y elija de la lista: se guarda al elegirlo. ${D.ROTULO_MUESTRA_CIE10}.`,
           despues: [crearElemento('p', { clase: 'combobox-elegido', id: 'hoja-cie-elegido', hidden: elegido.length === 0 }, elegido)],
           buscar: buscarEnMuestraCie,
           alEscribir: () => mostrarErrorCampo('hoja-cie', null),
           alElegir: elegirCie,
-        }),
+        })]),
       ]);
     }
 
@@ -533,9 +542,10 @@
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-form-pedido-titulo', texto: 'Marcar como pedido' }),
         crearElemento('p', { clase: 'nota', texto: 'QUIRO no le escribe a la casa comercial: el pedido sale por el medio de siempre y aquí se anota cuándo y por dónde.' }),
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'pedido-fecha', etiqueta: 'Se pidió el', tipo: 'date', valor: aTexto(HOY), atributos: { max: aTexto(HOY) } }),
-          crearCampo({ id: 'pedido-hora', etiqueta: 'A las', tipo: 'time', valor: hora }),
-          crearCampo({ id: 'pedido-medio', etiqueta: 'Por dónde', tipo: 'select', opcionesSelect: opciones }),
+          crearCampo({ id: 'pedido-fecha', etiqueta: 'Se pidió el', tipo: 'date', valor: aTexto(HOY), atributos: { max: aTexto(HOY) }, ancho: 'medio' }),
+          crearCampo({ id: 'pedido-hora', etiqueta: 'A las', tipo: 'time', valor: hora, ancho: 'medio' }),
+          crearCampo({ id: 'pedido-medio', etiqueta: 'Por dónde', tipo: 'select', opcionesSelect: opciones, ancho: 'medio', enCompacto: 'entero' }),
+          // La zona es la celda: a lo ancho, debajo de los tres datos del pedido
           crearElemento('div', { id: 'pedido-otro-zona', hidden: true }, [crearCampo({ id: 'pedido-otro', etiqueta: 'Cuál' })]),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -548,7 +558,8 @@
     function crearFormDevolver() {
       return crearElemento('form', { id: 'form-devolver-hoja', clase: 'hoja-seccion formulario-ficha', novalidate: true, 'aria-labelledby': 'hoja-devolver-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-devolver-titulo', texto: 'Devolver la hoja' }),
-        crearCampo({ id: 'hoja-devolver-motivo', etiqueta: 'Motivo para devolverla', tipo: 'textarea', pista: 'Lo ve quien la armó; queda en el historial con su nombre.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [crearCampo({ id: 'hoja-devolver-motivo', etiqueta: 'Motivo para devolverla', tipo: 'textarea',
+          pista: 'Lo ve quien la armó; queda en el historial con su nombre.', ancho: 'completo' })]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-hoja': 'devolver', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'corner-up-left', texto: 'Devolver la hoja', clase: 'boton--principal', atributos: { type: 'submit' } }),
@@ -559,8 +570,8 @@
     function crearFormPlantilla(paciente) {
       return crearElemento('form', { id: 'form-plantilla', clase: 'hoja-seccion formulario-ficha', novalidate: true, 'aria-labelledby': 'hoja-guardar-plantilla-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-guardar-plantilla-titulo', texto: 'Guardar como plantilla de la lista' }),
-        crearCampo({ id: 'plantilla-nombre', etiqueta: 'Nombre de la plantilla', valor: paciente.cirugia,
-          pista: 'Guarda los materiales que se ven en la hoja: qué, quién lo pone y cuánto. No guarda nada del paciente. Si el nombre ya existe, se pregunta si la reemplaza.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [crearCampo({ id: 'plantilla-nombre', etiqueta: 'Nombre de la plantilla', valor: paciente.cirugia, ancho: 'completo',
+          pista: 'Guarda los materiales que se ven en la hoja: qué, quién lo pone y cuánto. No guarda nada del paciente. Si el nombre ya existe, se pregunta si la reemplaza.' })]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-hoja': 'plantilla', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'bookmark-plus', texto: 'Guardar plantilla', clase: 'boton--principal', atributos: { type: 'submit' } }),

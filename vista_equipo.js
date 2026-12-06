@@ -170,8 +170,10 @@
     function crearFormRelevo(quien) {
       const salientes = obtenerSalientesPosibles();
       const prellenado = estado.prellenado || {};
+      // loop_030 (§4.5), paso 3b (regla de los 3 renglones: la pista y el error de la cédula piden media rejilla): con «Quién
+      // sale», 6 · 6 y la fecha en un tercio (E1); sin él (sale quien lee), cédula y fecha a medias
       const campoSale = quien.esTitular
-        ? crearCampo({ id: 'relevo-sale', etiqueta: 'Quién sale', tipo: 'select', valor: prellenado.saleId || '',
+        ? crearCampo({ id: 'relevo-sale', etiqueta: 'Quién sale', tipo: 'select', valor: prellenado.saleId || '', ancho: 'largo',
           opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija quién sale' }), ...salientes.map((m) => crearElemento('option', { value: m.id,
             texto: `${m.nombre}${m.hasta ? ` (hasta el ${fechaLegible(m.hasta)})` : ''}` }))] })
         : crearElemento('p', { clase: 'texto-bloque', id: 'relevo-sale-fijo' }, [crearElemento('strong', { texto: 'Quién sale: ' }), `usted, ${quien.nombre}.`]);
@@ -180,8 +182,8 @@
         crearElemento('div', { clase: 'rejilla-campos' }, [
           campoSale,
           crearCampo({ id: 'relevo-cedula', etiqueta: 'Cédula de quien llega', valor: prellenado.cedula || '', atributos: { inputmode: 'numeric', autocomplete: 'off' },
-            pista: `Con su propia cuenta de QUIRO. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} (inventadas).` }),
-          crearCampo({ id: 'relevo-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) },
+            pista: `Con su propia cuenta de QUIRO. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} (inventadas).`, ancho: 'largo' }),
+          crearCampo({ id: 'relevo-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) }, ancho: quien.esTitular ? 'medio' : 'largo',
             pista: `Si lo deja vacío: ${ctx.AJ.mesesRotacionPropuesta} meses desde hoy, hasta el ${fechaLegible(Q.proponerFinRotacion(aTexto(HOY), 'postgradista', ctx.AJ))}.` }),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -236,9 +238,12 @@
     }
 
     function crearFormHasta(m) {
+      // E1 (§4.5): único campo, una fecha. Paso 3b (Q4-4): medio, para que su error y su rótulo con el nombre no se amontonen
       return crearElemento('form', { id: 'form-hasta', clase: 'formulario-ficha material-acciones', novalidate: true, 'aria-label': `Hasta cuándo está ${m.nombre}` }, [
-        crearCampo({ id: 'miembro-hasta', etiqueta: `Hasta cuándo está ${m.nombre}`, tipo: 'date', valor: m.hasta || '', opcional: m.papel !== 'postgradista',
-          atributos: { min: m.desde > aTexto(HOY) ? m.desde : aTexto(HOY) }, pista: m.papel === 'postgradista' ? 'La fecha de fin es estimada: se puede cambiar.' : 'Si la deja vacía, no tiene fecha de fin.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: 'miembro-hasta', etiqueta: `Hasta cuándo está ${m.nombre}`, tipo: 'date', valor: m.hasta || '', opcional: m.papel !== 'postgradista', ancho: 'medio',
+            atributos: { min: m.desde > aTexto(HOY) ? m.desde : aTexto(HOY) }, pista: m.papel === 'postgradista' ? 'La fecha de fin es estimada: se puede cambiar.' : 'Si la deja vacía, no tiene fecha de fin.' }),
+        ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar({ 'data-cancelar-equipo': 'hasta' }),
           enviar('save', 'Guardar la fecha'),
@@ -255,8 +260,10 @@
     function crearFormDatosMiembro(m, cuenta) {
       return crearElemento('form', { id: 'form-datos-miembro', clase: 'formulario-ficha material-acciones', novalidate: true, 'aria-label': `Corregir los datos de ${m.nombre}` }, [
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'miembro-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre }),
-          crearCampo({ id: 'miembro-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO } }),
+          // Paso 3b (regla de los 3 renglones): el error del teléfono pide media rejilla
+          crearCampo({ id: 'miembro-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre, ancho: 'largo' }),
+          crearCampo({ id: 'miembro-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO },
+            ancho: 'largo' }),
         ]),
         crearNotaCedula(cuenta.cedula),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -289,7 +296,7 @@
     }
 
     function crearFormInvitar() {
-      const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' },
+      const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' }, ancho: 'largo', enCompacto: 'entero',
         pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta en QUIRO, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva, inventada.` });
       // Reconocer antes que recordar: al escribir una cédula con cuenta, se ve de quién es (y no se escribe otra vez).
       // Paso 3b (H3-2): el aviso va dentro del campo «Cédula», justo debajo de lo que lo causó.
@@ -297,15 +304,18 @@
       return crearElemento('form', { id: 'form-invitar', clase: 'formulario-ficha', novalidate: true, 'aria-labelledby': 'invitar-titulo' }, [
         crearElemento('h3', { id: 'invitar-titulo', texto: 'Invitar a alguien al equipo' }),
         // loop_027 (D-85, §5.3): cédula, nombre, teléfono y hasta cuándo; si la cédula ya tiene cuenta, se usa la suya
+        // loop_030 (§4.5), paso 3b (regla de los 3 renglones): 6 · 6 / 6 · 6 / 12. La pista de la cédula y el error del teléfono
+        // piden media rejilla; «Papel» queda solo en su renglón, a lo ancho
         crearElemento('div', { clase: 'rejilla-campos' }, [
           campoCedula,
-          crearCampo({ id: 'invitar-nombre', etiqueta: 'Nombres y apellidos' }),
-          crearCampo({ id: 'invitar-telefono', etiqueta: 'Teléfono', tipo: 'tel', atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO } }),
-          crearCampo({ id: 'invitar-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) },
+          crearCampo({ id: 'invitar-nombre', etiqueta: 'Nombres y apellidos', ancho: 'largo' }),
+          crearCampo({ id: 'invitar-telefono', etiqueta: 'Teléfono', tipo: 'tel', atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO }, ancho: 'largo',
+            enCompacto: 'mitad' }),
+          crearCampo({ id: 'invitar-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) }, ancho: 'largo', enCompacto: 'mitad',
             pista: `Para un postgradista, si lo deja vacío: ${ctx.AJ.mesesRotacionPropuesta} meses desde hoy.` }),
+          crearGrupoOpciones({ id: 'invitar-papel', leyenda: 'Papel', tipo: 'radio', valor: 'postgradista', ancho: 'completo',
+            opciones: [{ valor: 'postgradista', texto: 'Postgradista' }, { valor: 'tratante', texto: 'Tratante' }] }),
         ]),
-        crearGrupoOpciones({ id: 'invitar-papel', leyenda: 'Papel', tipo: 'radio', valor: 'postgradista',
-          opciones: [{ valor: 'postgradista', texto: 'Postgradista' }, { valor: 'tratante', texto: 'Tratante' }] }),
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar({ 'data-cancelar-equipo': 'invitar' }),
           enviar('mail-plus', 'Invitar'),

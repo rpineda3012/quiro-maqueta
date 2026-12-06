@@ -121,20 +121,23 @@
       const opcionesQuien = crearOpcionesQuien();
       const opcionesNueva = [crearElemento('option', { value: '', texto: futuras.length ? 'Elija la nueva fecha' : 'No hay fechas tentativas próximas' }),
         ...futuras.map((o) => crearElemento('option', { value: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }))];
+      // loop_030 (§4.2): cada zona que se muestra u oculta es una celda entera; «Quién le avisó» va corto, al final (E1).
       return crearElemento('form', { id: 'form-desenlace', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Anotar qué pasó con la fecha' }, [
         I.crearResumenErrores('desenlace-resumen'),
-        crearGrupoOpciones({ id: 'desenlace-que', leyenda: `¿Qué pasó con la fecha del ${describirFecha(paciente.quirofano.fecha)}?`, tipo: 'radio',
-          pista: 'Se anota siempre: sin el desenlace y el motivo no se puede medir (no se puede omitir).',
-          opciones: Object.entries(R.DESENLACES).map(([valor, texto]) => ({ valor, texto })) }),
-        crearElemento('div', { id: 'desenlace-motivo-zona', clase: 'formulario-ficha', hidden: true }, [
-          crearCamposMotivo('desenlace', 'Motivo', 'Del catálogo de causas, con su marca: evitable, no evitable o por confirmar.'),
-          crearGrupoOpciones({ id: 'desenlace-destino', leyenda: '¿A dónde se movió?', tipo: 'radio', oculto: true,
-            opciones: [{ valor: 'otraFecha', texto: 'A otra fecha' }, { valor: 'derivada', texto: 'Derivada a otro prestador (sale de la lista)' }] }),
-          crearElemento('div', { id: 'desenlace-nueva-zona', hidden: true }, [
-            crearCampo({ id: 'desenlace-nueva-fecha', etiqueta: 'Nueva fecha', tipo: 'select', opcionesSelect: opcionesNueva,
-              pista: ctx.obtenerPermisos().darFecha ? 'Queda autorizada.' : 'Queda propuesta, sin aprobar, hasta que la autorice el tratante.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearGrupoOpciones({ id: 'desenlace-que', leyenda: `¿Qué pasó con la fecha del ${describirFecha(paciente.quirofano.fecha)}?`, tipo: 'radio',
+            pista: 'Se anota siempre: sin el desenlace y el motivo no se puede medir (no se puede omitir).', ancho: 'completo',
+            opciones: Object.entries(R.DESENLACES).map(([valor, texto]) => ({ valor, texto })) }),
+          crearElemento('div', { id: 'desenlace-motivo-zona', clase: 'rejilla-campos', hidden: true }, [
+            crearCamposMotivo('desenlace', 'Motivo', 'Del catálogo de causas, con su marca: evitable, no evitable o por confirmar.'),
+            crearGrupoOpciones({ id: 'desenlace-destino', leyenda: '¿A dónde se movió?', tipo: 'radio', oculto: true, ancho: 'completo',
+              opciones: [{ valor: 'otraFecha', texto: 'A otra fecha' }, { valor: 'derivada', texto: 'Derivada a otro prestador (sale de la lista)' }] }),
+            crearElemento('div', { id: 'desenlace-nueva-zona', hidden: true }, [
+              crearCampo({ id: 'desenlace-nueva-fecha', etiqueta: 'Nueva fecha', tipo: 'select', opcionesSelect: opcionesNueva,
+                pista: ctx.obtenerPermisos().darFecha ? 'Queda autorizada.' : 'Queda propuesta, sin aprobar, hasta que la autorice el tratante.' }),
+            ]),
+            crearCampo({ id: 'desenlace-quien', etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: opcionesQuien, ancho: 'medio' }),
           ]),
-          crearCampo({ id: 'desenlace-quien', etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: opcionesQuien }),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-modo': 'quirofano', texto: 'Cancelar' }),
@@ -267,10 +270,11 @@
         ...Object.entries(R.QUIENES_AVISAN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
     }
 
+    // Una rejilla (loop_030, §4.2): «Quién le avisó» es una lista corta y cierra el grupo (E1).
     function crearCamposMovimiento(prefijo, etiqueta, pista) {
-      return crearElemento('div', { clase: 'campos-motivo' }, [
+      return crearElemento('div', { clase: 'rejilla-campos' }, [
         crearCamposMotivo(prefijo, etiqueta, pista),
-        crearCampo({ id: `${prefijo}-quien`, etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: crearOpcionesQuien() }),
+        crearCampo({ id: `${prefijo}-quien`, etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: crearOpcionesQuien(), ancho: 'medio' }),
       ]);
     }
 
@@ -290,9 +294,11 @@
     function crearFormSalida(paciente) {
       return crearElemento('form', { id: 'form-salida', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Sacar de la lista' }, [
         crearElemento('p', { clase: 'texto-bloque', texto: `${paciente.nombre} no tiene fecha de cirugía: sale de la lista con su motivo y queda en «Salieron». No cuenta en la medición de fechas (M1).` }),
-        crearGrupoOpciones({ id: 'salida-motivo', leyenda: '¿Por qué sale de la lista?', tipo: 'radio',
-          opciones: Object.entries(R.MOTIVOS_SALIDA).map(([valor, texto]) => ({ valor, texto })) }),
-        crearCampo({ id: 'salida-detalle', etiqueta: 'Detalle', tipo: 'textarea', opcional: true, pista: 'Por ejemplo, quién avisó y cuándo.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearGrupoOpciones({ id: 'salida-motivo', leyenda: '¿Por qué sale de la lista?', tipo: 'radio', ancho: 'completo',
+            opciones: Object.entries(R.MOTIVOS_SALIDA).map(([valor, texto]) => ({ valor, texto })) }),
+          crearCampo({ id: 'salida-detalle', etiqueta: 'Detalle', tipo: 'textarea', opcional: true, pista: 'Por ejemplo, quién avisó y cuándo.', ancho: 'completo' }),
+        ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-modo': 'salida', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'user-minus', texto: 'Sacar de la lista', clase: 'boton--principal', atributos: { type: 'submit' } }),

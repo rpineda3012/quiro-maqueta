@@ -126,15 +126,19 @@
     const enfocarAlModificarDatos = () => (R.usaLado(AJ) ? ID_CAMPO_DATOS.lado : ID_CAMPO_DATOS.telefono);
 
     // loop_029 (§6): el lado de la cirugía con su motivo, que aparece solo al cambiarlo (como «llamada-toma-datos»).
+    // loop_030 (§4.2): la línea «Cirugía: …» va arriba, fuera de la rejilla; el lado y su motivo, dentro.
+    function crearLineaCirugiaDatos(b) {
+      if (!R.usaLado(AJ)) return null;
+      return crearElemento('p', { clase: 'texto-bloque', texto: `Cirugía: ${ctx.obtenerVista(b.pacienteId).cirugiaEtiqueta}` });
+    }
+
     function crearCamposLado(b) {
       if (!R.usaLado(AJ)) return [];
-      const evaluado = ctx.obtenerVista(b.pacienteId);
       const opciones = [...(ladoGuardado(b.pacienteId) ? [] : [crearElemento('option', { value: '', texto: 'Sin anotar' })]),
         ...R.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
       return [
-        crearElemento('p', { clase: 'texto-bloque', texto: `Cirugía: ${evaluado.cirugiaEtiqueta}` }),
         crearCampo({ id: ID_CAMPO_DATOS.lado, etiqueta: 'Lado de la cirugía', tipo: 'select', valor: b.lado, opcionesSelect: opciones,
-          ayuda: { tema: 'lado', nombre: 'lado de la cirugía' }, atributos: { 'data-dato': 'lado' } }),
+          ayuda: { tema: 'lado', nombre: 'lado de la cirugía' }, atributos: { 'data-dato': 'lado' }, ancho: 'medio', enCompacto: 'entero' }),
         crearElemento('div', { id: 'dat-lado-motivo-zona', hidden: !cambioElLado(b) }, [
           crearCampo({ id: ID_CAMPO_DATOS.motivoLado, etiqueta: 'Motivo del cambio de lado', valor: b.motivoLado,
             pista: 'Por ejemplo: «se anotó mal» o «lo confirmó el paciente en la llamada».',
@@ -147,10 +151,14 @@
       const b = vista.borradorDatos;
       return crearElemento('form', { id: 'form-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Modificar datos del paciente' }, [
         I.crearResumenErrores('datos-resumen'),
-        ...crearCamposLado(b),
-        crearElemento('div', { clase: 'rejilla-campos' }, I.crearCamposTelefonos(ID_TELEFONOS, b)),
-        I.crearCampoAlergias('dat-alergias', b.alergias),
-        crearCampo({ id: 'dat-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, atributos: { 'data-dato': 'observaciones' } }),
+        crearLineaCirugiaDatos(b),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          ...crearCamposLado(b),
+          ...I.crearCamposTelefonos(ID_TELEFONOS, b),
+          I.crearCampoAlergias('dat-alergias', b.alergias),
+          crearCampo({ id: 'dat-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, atributos: { 'data-dato': 'observaciones' },
+            ancho: 'completo' }),
+        ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'boton-cancelar-datos', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'save', texto: 'Guardar datos', clase: 'boton--principal', atributos: { type: 'submit' } }),
@@ -278,10 +286,12 @@
     function crearFieldsetAutorizacion(autorizacion, indice) {
       return crearElemento('fieldset', { clase: 'grupo-campos grupo-campos--interno', 'data-autorizacion': indice }, [
         crearElemento('legend', { texto: `Autorización de ${T.etiquetarRegistro(autorizacion.quien, autorizacion.tipoId, obtenerTiposExamen())}` }),
-        crearCampo({ id: `chq-au-${indice}-emitida`, etiqueta: 'Fecha de emisión del papel', tipo: 'date', valor: autorizacion.emitidaEl,
-          ayuda: { tema: 'emision', nombre: 'fecha de emisión de la autorización' }, atributos: { max: aTexto(HOY) } }),
-        crearCampo({ id: `chq-au-${indice}-vence`, etiqueta: 'Vale hasta', tipo: 'date', valor: autorizacion.venceEl, opcional: true,
-          pista: describirTopeAutorizacion(autorizacion) }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: `chq-au-${indice}-emitida`, etiqueta: 'Fecha de emisión del papel', tipo: 'date', valor: autorizacion.emitidaEl,
+            ayuda: { tema: 'emision', nombre: 'fecha de emisión de la autorización' }, atributos: { max: aTexto(HOY) }, ancho: 'corto' }),
+          crearCampo({ id: `chq-au-${indice}-vence`, etiqueta: 'Vale hasta', tipo: 'date', valor: autorizacion.venceEl, opcional: true,
+            pista: describirTopeAutorizacion(autorizacion), ancho: 'corto' }),
+        ]),
       ]);
     }
 
@@ -299,8 +309,13 @@
         I.crearResumenErrores('chequeo-resumen'),
         crearElemento('fieldset', { clase: 'grupo-campos grupo-campos--interno' }, [
           crearElemento('legend', { texto: 'Exámenes de sangre' }),
-          crearCampo({ id: 'chq-ex-tomados', etiqueta: 'Se tomaron el', tipo: 'date', valor: b.examenes.tomadosEl, opcional: true, atributos: { max: aTexto(HOY) } }),
-          crearCampo({ id: 'chq-ex-vence', etiqueta: 'Valen hasta', tipo: 'date', valor: b.examenes.venceEl, opcional: true, pista: describirSugerenciaExamenes(b) }),
+          crearElemento('div', { clase: 'rejilla-campos' }, [
+            // Paso 3b (regla de los 3 renglones): la pista de «Valen hasta» no cabe a media ficha; las dos fechas van enteras
+            crearCampo({ id: 'chq-ex-tomados', etiqueta: 'Se tomaron el', tipo: 'date', valor: b.examenes.tomadosEl, opcional: true, atributos: { max: aTexto(HOY) },
+              ancho: 'corto', enCompacto: 'entero' }),
+            crearCampo({ id: 'chq-ex-vence', etiqueta: 'Valen hasta', tipo: 'date', valor: b.examenes.venceEl, opcional: true, pista: describirSugerenciaExamenes(b),
+              ancho: 'corto', enCompacto: 'entero' }),
+          ]),
         ]),
         crearElemento('div', { id: 'chq-autorizaciones', clase: 'lista-autorizaciones' }, b.autorizaciones.map(crearFieldsetAutorizacion)),
         crearElemento('div', { clase: 'agregar-autorizacion' }, [
@@ -310,10 +325,13 @@
             pista: 'Queda solo en este paciente: no entra a la tabla de tipos de examen.' }),
           crearBotonIconoTexto({ icono: 'plus', texto: 'Agregar', atributos: { id: 'boton-agregar-autorizacion' } }),
         ]),
+        // E1 (§5): único campo de su grupo; la casilla corta dice que el dato es una fecha
         crearElemento('fieldset', { clase: 'grupo-campos grupo-campos--interno' }, [
           crearElemento('legend', { texto: 'Cobertura del seguro' }),
-          crearCampo({ id: 'chq-cobertura', etiqueta: 'Vence el', tipo: 'date', valor: b.coberturaVenceEl, opcional: true,
-            pista: 'Puede quedar vacía: solo algunos pacientes la tienen.' }),
+          crearElemento('div', { clase: 'rejilla-campos' }, [
+            crearCampo({ id: 'chq-cobertura', etiqueta: 'Vence el', tipo: 'date', valor: b.coberturaVenceEl, opcional: true,
+              pista: 'Puede quedar vacía: solo algunos pacientes la tienen.', ancho: 'corto' }),
+          ]),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'boton-cancelar-chequeo', texto: 'Cancelar' }),
@@ -438,12 +456,15 @@
         ]);
       }
       return crearElemento('form', { id: 'form-fecha', clase: 'formulario-ficha', novalidate: true, 'data-modo': modo, 'aria-label': textoBoton }, [
-        crearCampo({ id: 'ficha-fecha', etiqueta: 'Fecha tentativa de quirófano', tipo: 'select',
-          pista: 'Son las fechas que dio quien reparte el quirófano, con las cirugías que ya lleva cada día (sin tope).',
-          opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija la fecha' }),
-            ...opciones.map((o) => crearElemento('option', { value: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }))] }),
-        pideMotivo ? ctx.desenlace.crearCamposMovimiento('mover', `Motivo para mover la fecha del ${describirFecha(paciente.quirofano.fecha)}`,
-          'La fecha anterior no se borra: queda como «movida», con este motivo.') : null,
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: 'ficha-fecha', etiqueta: 'Fecha tentativa de quirófano', tipo: 'select',
+            pista: 'Son las fechas que dio quien reparte el quirófano, con las cirugías que ya lleva cada día (sin tope).',
+            opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija la fecha' }),
+              ...opciones.map((o) => crearElemento('option', { value: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }))],
+            ancho: 'completo' }),
+          pideMotivo ? ctx.desenlace.crearCamposMovimiento('mover', `Motivo para mover la fecha del ${describirFecha(paciente.quirofano.fecha)}`,
+            'La fecha anterior no se borra: queda como «movida», con este motivo.') : null,
+        ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-modo': 'quirofano', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'calendar-plus', texto: textoBoton, clase: 'boton--principal', atributos: { type: 'submit' } }),
@@ -453,9 +474,11 @@
 
     function crearFormDevolver() {
       return crearElemento('form', { id: 'form-devolver', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Devolver con motivo' }, [
-        ctx.desenlace.crearCamposMotivo('devolver', 'Motivo para devolver la fecha', 'Del catálogo de causas (decisión 11). Queda en el historial con su nombre.'),
-        crearCampo({ id: 'devolver-motivo', etiqueta: 'Detalle', tipo: 'textarea', opcional: true,
-          pista: 'Lo que deba saber quien la propuso.' }),
+        crearElemento('div', { clase: 'rejilla-campos' }, [
+          ctx.desenlace.crearCamposMotivo('devolver', 'Motivo para devolver la fecha', 'Del catálogo de causas (decisión 11). Queda en el historial con su nombre.'),
+          crearCampo({ id: 'devolver-motivo', etiqueta: 'Detalle', tipo: 'textarea', opcional: true,
+            pista: 'Lo que deba saber quien la propuso.', ancho: 'completo' }),
+        ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', 'data-cancelar-modo': 'quirofano', texto: 'Cancelar' }),
           crearBotonIconoTexto({ icono: 'corner-up-left', texto: 'Devolver fecha', clase: 'boton--principal', atributos: { type: 'submit' } }),

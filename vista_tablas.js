@@ -261,11 +261,12 @@
           : crearCampoNivel('tabla-nivel', '¿Dónde se agrega?', niveles),
         elemento ? null : crearCampoEspecialidad('tabla-especialidad', tipo, niveles, niveles[0]),
         elemento && tipo === 'cirugias' ? crearElemento('p', { clase: 'nota', texto: `Especialidad: ${nombreEspecialidad(elemento)}. No se cambia: si está mal, retírela y cree otra.` }) : null,
+        // loop_030 (§4.6): en materiales, nombre y quién lo pone a medias; en las demás tablas el nombre va solo, a lo ancho
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'tabla-nombre', etiqueta: 'Nombre', valor: elemento ? elemento.nombre : '',
+          crearCampo({ id: 'tabla-nombre', etiqueta: 'Nombre', valor: elemento ? elemento.nombre : '', ancho: tipo === 'materiales' ? 'largo' : 'completo',
             pista: tipo === 'materiales' ? 'Nombre genérico, sin marcas.' : `Hasta ${T.MAXIMO_LETRAS_NOMBRE} letras; no se repite en el hospital ni en sus listas.` }),
           tipo === 'materiales' ? crearCampo({ id: 'tabla-quien', etiqueta: 'Quién lo pone', tipo: 'select', valor: elemento ? elemento.quienPone : '',
-            opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' } }) : null,
+            opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' }, ancho: 'largo' }) : null,
         ]),
         crearCamposMarca(tipo, elemento, acciones),
         crearElemento('div', { clase: 'acciones-form' }, [

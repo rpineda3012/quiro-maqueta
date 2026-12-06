@@ -88,6 +88,19 @@
   --ancho-contenido: 1600px;         /* tope del contenido a 1920 (§5) */
   --ancho-minimo-nombre-plantilla: 16ch; /* piso de la columna «Nombre» de plantillas: «Colecistectomía» entera (H-QA4c-1) */
   --alto-rotulo: 20px;               /* rótulo de campo: una línea de 13 px o el «?» de 20 px (loop_019, decisión 3) */
+  /* Ocupación del espacio (loop_030, DISENO_OCUPACION_ESPACIO.md §2 y §3): rejilla de 12 columnas para los formularios;
+     12 se parte en mitades, tercios, cuartos y sextos. Canal y renglón son los que ya separaban los campos */
+  --rejilla-columnas: 12;
+  --rejilla-canal: var(--space-lg);
+  --rejilla-entre-renglones: var(--space-md);
+  /* Escala de anchos de casilla, en columnas de 12 (completo = la rejilla entera); el tamaño lo da el dato esperado */
+  --ancho-campo-minimo: 2;           /* número de 1 a 4 cifras: edad, cantidad, días */
+  --ancho-campo-corto: 3;            /* código de hasta 12 caracteres, fecha, hora */
+  --ancho-campo-medio: 4;            /* lista de pocas opciones cortas, 2 o 3 opciones de una palabra */
+  --ancho-campo-largo: 6;            /* texto de una línea, lista de opciones largas, buscador */
+  --ancho-campo-amplio: 8;
+  --ancho-campo-mitad: 6;            /* en la rejilla compacta (menos de 600 px): mínimo, corto y medio */
+  --ancho-lectura: 920px;            /* tope de formularios, páginas de texto y renglones de texto (§2.4) */
   /* Títulos de columna fijos sobre la primera fila (loop_019, decisión 2). D-81: alojan el buscador de 32 px; 4 arriba
      (justo el anillo de foco, medido entero con la lista quieta y desplazada) + 32 + 4 abajo */
   --alto-encabezado-lista: 40px;
@@ -894,7 +907,9 @@ main:focus-visible { box-shadow: none; }
 
 /* ---------- Formularios (decisión 7: error junto al campo y resumen arriba) ---------- */
 .formulario { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-#anotar-cuerpo { display: grid; gap: var(--space-lg); align-content: start; max-width: 880px; }
+/* loop_030 (§2.4): el tope lo llevan los hijos, no la región que se desplaza; así su barra va al borde de la pantalla */
+#anotar-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
+#anotar-cuerpo > * { max-width: var(--ancho-lectura); }
 .grupo-campos {
   margin: 0;
   padding: var(--space-md) var(--space-lg) var(--space-lg);
@@ -917,8 +932,41 @@ main:focus-visible { box-shadow: none; }
 .grupo-campos--interno legend { font-size: var(--texto-normal); }
 /* Regla de formularios (loop_019, decisión 3): rótulo arriba (alto fijo de una línea), casilla y, debajo, la ayuda.
    Las casillas de un mismo renglón arrancan a la misma altura (diferencia 0 px, medida en la matriz). */
-.rejilla-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-md) var(--space-lg); align-items: start; }
-.campo-form { display: grid; gap: var(--space-xs); align-content: start; min-width: 0; }
+/* Ocupación del espacio (loop_030, §2 y §3): 12 columnas iguales; cada campo ocupa las de su tamaño (crearCampo con
+   «ancho») y, sin tamaño, la rejilla entera. Se mide el ancho de la rejilla, no el de la ventana: el mismo formulario vive
+   en una página, en la ficha y en la columna del calendario. La casilla llena su celda: el ancho lo da la celda */
+.rejilla-campos {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(var(--rejilla-columnas), minmax(0, 1fr));
+  column-gap: var(--rejilla-canal);
+  row-gap: var(--rejilla-entre-renglones);
+  align-items: start;
+  /* Dentro de una fila flexible (formularios de un miembro, tarjeta de filtros) la contención no le da ancho propio */
+  width: 100%;
+  min-width: 0;
+}
+.rejilla-campos > * { grid-column: 1 / -1; min-width: 0; }
+.rejilla-campos > .ancho-minimo { grid-column: span var(--ancho-campo-minimo); }
+.rejilla-campos > .ancho-corto { grid-column: span var(--ancho-campo-corto); }
+.rejilla-campos > .ancho-medio { grid-column: span var(--ancho-campo-medio); }
+.rejilla-campos > .ancho-largo { grid-column: span var(--ancho-campo-largo); }
+.rejilla-campos > .ancho-amplio { grid-column: span var(--ancho-campo-amplio); }
+.rejilla-campos > .ancho-completo { grid-column: 1 / -1; }
+/* Compacto: la rejilla mide menos de 600 px (ficha, columna del calendario, zoom 200 %). Lo corto va a medias y lo largo
+   a lo ancho; compacto-entero y compacto-mitad son las excepciones escritas en la tabla de cada pantalla (§2.3). CSS no
+   acepta una variable en la condición: es el único número suelto de la regla */
+@container (max-width: 599px) {
+  .rejilla-campos > :is(.ancho-minimo, .ancho-corto, .ancho-medio) { grid-column: span var(--ancho-campo-mitad); }
+  .rejilla-campos > :is(.ancho-largo, .ancho-amplio, .ancho-completo, .compacto-entero) { grid-column: 1 / -1; }
+  .rejilla-campos > .compacto-mitad { grid-column: span var(--ancho-campo-mitad); }
+}
+/* Una sola columna que no crece con su contenido: la casilla llena su celda y no la pasa (el campo de fecha de Chrome
+   pide ~152 px y un campo corto a 1024 mide 150; loop_030, §3.3) */
+.campo-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); align-content: start; min-width: 0; }
+/* Paso 3b (Q4-5): un nombre o un texto sin espacios parte dentro de su celda (rótulo, leyenda, pista, error, opciones):
+   ni la celda ni la página se desbordan a 1024, 768 ni con zoom */
+:is(.campo-form, .rejilla-campos > *) { overflow-wrap: anywhere; }
 .campo-rotulo { display: flex; align-items: center; flex-wrap: wrap; min-height: var(--alto-rotulo); }
 .campo-rotulo label { font-size: var(--texto-secundario); font-weight: 700; color: var(--foreground); }
 .rotulo-opcional { font-weight: 400; color: var(--foreground-muted); }
@@ -927,6 +975,7 @@ main:focus-visible { box-shadow: none; }
 .campo-form select,
 .campo-form textarea {
   width: 100%;
+  min-width: 0;
   min-height: var(--alto-control);
   padding: 0 var(--space-sm-md);
   border: 1px solid var(--foreground-muted);
@@ -938,7 +987,6 @@ main:focus-visible { box-shadow: none; }
 }
 .campo-form textarea { padding: var(--space-sm) var(--space-sm-md); resize: vertical; line-height: 1.4; }
 .campo-form select { cursor: pointer; }
-.campo-form .control-corto { max-width: 140px; }
 .campo-form input:focus-visible,
 .campo-form select:focus-visible,
 .campo-form textarea:focus-visible { box-shadow: var(--foco); border-color: var(--primary-dark); border-radius: var(--radius); }
@@ -950,11 +998,11 @@ main:focus-visible { box-shadow: none; }
 .campo-error { display: grid; gap: var(--space-sm); justify-items: start; }
 .campo-error-texto { display: flex; gap: var(--space-xs-sm); align-items: flex-start; font-size: var(--texto-secundario); font-weight: 700; color: var(--status-missing-text); }
 .campo-error-texto .icono-estado { margin-top: 2px; }
-.campo-cirugia { display: grid; gap: var(--space-sm); justify-items: start; }
-.campo-cirugia > .campo-form { width: 100%; max-width: 520px; }
-.tipo-local { display: grid; gap: var(--space-sm); width: 100%; max-width: 520px; padding: var(--space-md); border: 1px dashed var(--foreground-muted); border-radius: var(--radius); }
+.tipo-local { display: grid; gap: var(--space-sm); width: 100%; padding: var(--space-md); border: 1px dashed var(--foreground-muted); border-radius: var(--radius); }
 .acciones-form, .acciones-bloque { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+/* El pie es del formulario: mide lo mismo que él (loop_030, §2.4) */
 .pie-acciones {
+  max-width: var(--ancho-lectura);
   flex: none;
   display: flex;
   justify-content: flex-end;
@@ -991,12 +1039,17 @@ main:focus-visible { box-shadow: none; }
 .agregar-autorizacion .campo-form { width: 100%; }
 .lista-autorizaciones { display: grid; gap: var(--space-md); }
 .texto-bloque { font-size: var(--texto-secundario); color: var(--foreground); }
+/* Ningún renglón de texto corrido pasa del tope de lectura, tampoco dentro de un tablero a todo el ancho (loop_030, §4.8).
+   Va antes de .nota--accion, que es más corta y gana por orden */
+:is(.nota, .texto-bloque, .aviso-info-texto, .medida-explicacion) { max-width: var(--ancho-lectura); }
 .nota--accion { max-width: 460px; }
 
 /* ---------- Historial firmado (decisión 15) ---------- */
 .historial { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .historial-entrada { padding: var(--space-sm) 0 var(--space-sm) var(--space-md); border-left: 2px solid var(--border); }
-.historial-que { font-size: var(--texto-secundario); color: var(--foreground); white-space: pre-line; }
+/* Paso 3b de loop_030 (Q4-5): un nombre sin espacios que vuelve a aparecer aquí parte en renglones (la página no se desborda);
+   y es texto corrido: ningún renglón pasa del tope de lectura, tampoco en las páginas a todo el ancho (regla 5) */
+.historial-que { font-size: var(--texto-secundario); color: var(--foreground); white-space: pre-line; overflow-wrap: anywhere; max-width: var(--ancho-lectura); }
 .historial-firma { font-size: var(--texto-minimo); color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Calendario del quirófano (decisión 14) ---------- */
@@ -1382,10 +1435,11 @@ main:focus-visible { box-shadow: none; }
 .hoja-estado { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); font-size: var(--texto-secundario); }
 .hoja-estado-rotulo { font-weight: 700; }
 .hoja-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
-.hoja-cuerpo > * { max-width: 920px; }
+.hoja-cuerpo > * { max-width: var(--ancho-lectura); }
 .hoja-avisos { display: grid; gap: var(--space-sm); }
 .hoja-seccion { display: grid; gap: var(--space-sm); padding: var(--space-lg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
-.hoja-seccion-titulo { font-size: var(--texto-subtitulo); display: inline-flex; align-items: center; flex-wrap: wrap; }
+/* Paso 3b de loop_030 (Q4-5): «Modificar «<nombre sin espacios>»» parte en renglones (la página no se desborda) */
+.hoja-seccion-titulo { font-size: var(--texto-subtitulo); display: inline-flex; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
 .hoja-propuesta { border: 2px solid var(--primary); }
 .materiales { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
@@ -1399,8 +1453,9 @@ main:focus-visible { box-shadow: none; }
   border-bottom: 1px solid var(--border);
 }
 .material:last-child { border-bottom: 0; }
-.material-nombre { font-weight: 700; }
-.material-dato { font-size: var(--texto-secundario); color: var(--foreground); }
+/* Paso 3b de loop_030 (Q4-5): el nombre de un miembro o de un material sin espacios parte dentro de su renglón */
+.material-nombre { font-weight: 700; overflow-wrap: anywhere; }
+.material-dato { font-size: var(--texto-secundario); color: var(--foreground); overflow-wrap: anywhere; }
 .material-llegada { grid-column: 1 / -1; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: var(--texto-secundario); }
 /* Botones de fila: 8 px entre ellos (§3.2) */
 .material-acciones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
@@ -1426,24 +1481,18 @@ main:focus-visible { box-shadow: none; }
 .pie-sin-guardar { flex: 1 1 120px; font-weight: 700; color: var(--primary-dark); }
 
 /* ---------- Hoja editable (loop_022, paso 4; §8 de DISENO_TABLAS_REFERENCIA.md) ---------- */
-/* Renglón editable: descripción · cantidad · medida o nota · quién lo pone, y el tacho. Cuatro columnas cuando la sección
-   tiene sitio; dos cuando no (consulta de contenedor: depende del ancho real de la sección, con o sin barra lateral). */
-.hoja-seccion--materiales { container-type: inline-size; }
+/* Renglón editable: descripción · cantidad · medida o nota · quién lo pone, y el tacho. Es una .rejilla-campos (loop_030,
+   variante V1: los cuatro datos en un renglón cuando la rejilla tiene sitio; a medias y enteros cuando no). */
 .material.material--editable { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-xs) var(--space-sm); padding: var(--space-md) 0; }
-.renglon-campos { display: grid; grid-template-columns: minmax(0, 1.7fr) 96px minmax(0, 1.5fr) minmax(0, 1.3fr); gap: var(--space-sm) var(--space-md); align-items: start; min-width: 0; }
 /* El tacho arranca a la altura de las casillas (regla «campo + botón» del MASTER), no del rótulo */
 .material--editable .material-quitar { grid-column: 2; grid-row: 1; padding-top: calc(var(--alto-rotulo) + var(--space-xs)); }
-@container (max-width: 639px) {
-  .renglon-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
 .renglon-marca { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); font-size: var(--texto-secundario); color: var(--foreground); }
 .renglon-marca-texto { flex: 1 1 260px; }
 .material-nuevo { padding: var(--space-md); border: 1px dashed var(--foreground-muted); border-radius: var(--radius); }
 .material-nuevo .subtitulo-bloque:focus-visible { box-shadow: var(--foco); }
 
 /* ---------- Combobox con lista (loop_022, paso 4; WAI-ARIA APG; §7): CIE y materiales ---------- */
-.campo-ancho { grid-column: 1 / -1; }
-.combobox-caja { position: relative; max-width: 520px; }
+.combobox-caja { position: relative; }
 .combobox-lista {
   position: absolute;
   top: calc(100% + 2px);
@@ -1656,7 +1705,7 @@ main:focus-visible { box-shadow: none; }
 /* ---------- Páginas de cuenta, equipo y ajustes ---------- */
 #banda-equipo h1, #banda-ajustes h1, #banda-cuenta h1 { display: inline-flex; align-items: center; }
 .pagina-cuerpo { display: grid; gap: var(--space-lg); align-content: start; }
-.pagina-cuerpo > * { max-width: 920px; }
+.pagina-cuerpo > * { max-width: var(--ancho-lectura); }
 .pagina-cuerpo h3 { font-size: var(--texto-normal); }
 .etiquetas-neutras { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); vertical-align: middle; }
 /* Etiqueta de papel: neutra, sin colores de estado (el papel no es un estado) */
@@ -1763,6 +1812,9 @@ main:focus-visible { box-shadow: none; }
 .tabla-csv td:last-child { min-width: 40%; }
 #form-tabla { gap: var(--space-md); }
 #form-tabla .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
+/* Paso 3b (Q4-1): la página de tablas va a todo el ancho (sus tablas lo usan), pero sus formularios no pasan del tope de
+   lectura (regla 5): los filtros de Plantillas y el formulario de agregar o modificar */
+#plantillas-filtros, #form-tabla { max-width: var(--ancho-lectura); }
 
 /* Bajo 900 px cada fila pasa a tarjeta con su rótulo visible: nunca desborda en 768 */
 @media (max-width: 899px) {
@@ -1785,7 +1837,6 @@ main:focus-visible { box-shadow: none; }
 .tarjeta--filtros-plantillas { align-items: flex-start; gap: var(--space-sm) var(--space-lg); padding: var(--space-sm) var(--space-sm-md); }
 .tarjeta--filtros-plantillas > .filtro-bloque { display: grid; gap: var(--space-xs); }
 .tarjeta--filtros-plantillas > .filtro-bloque .filtro-titulo { min-height: var(--alto-rotulo); font-size: var(--texto-secundario); font-weight: 700; margin: 0; }
-.tarjeta--filtros-plantillas > .campo-form { flex: 1 1 220px; max-width: 360px; min-width: 0; }
 .resultado-plantillas { margin: 0; font-weight: 700; color: var(--foreground); }
 .vacio-plantillas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
 .vacio-plantillas .texto-bloque { margin: 0; }
@@ -1796,18 +1847,14 @@ main:focus-visible { box-shadow: none; }
    columna crecía hasta la palabra entera y la tabla ensanchaba la región de Ajustes. El piso de ancho evita que, con
    anywhere, la columna baje de las palabras de los nombres reales («Colecistectomía» a 1024 con los materiales abiertos) */
 .tabla-plantillas tbody th { overflow-wrap: anywhere; min-width: var(--ancho-minimo-nombre-plantilla); }
-/* Formulario en línea: ancho de lectura (§5 de DISENO_ESCRITORIO.md) y renglones que se acomodan al ancho de la sección */
-#form-plantilla-hospital { max-width: 920px; gap: var(--space-md); container-type: inline-size; }
+/* Formulario en línea: ancho de lectura (§5 de DISENO_ESCRITORIO.md); sus renglones son rejillas (loop_030) */
+#form-plantilla-hospital { max-width: var(--ancho-lectura); gap: var(--space-md); }
 #form-plantilla-hospital .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
 .campo-cirugia-plantilla { display: grid; gap: var(--space-xs); min-width: 0; }
 .plantilla-materiales { display: grid; gap: var(--space-sm); min-width: 0; }
-.renglon-plantilla { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) 96px minmax(0, 1.5fr); gap: var(--space-sm) var(--space-md); align-items: start; min-width: 0; }
 .renglon-plantilla-nombre { display: grid; gap: var(--space-xs); min-width: 0; overflow-wrap: anywhere; }
 .renglon-plantilla-rotulo { display: flex; align-items: center; min-height: var(--alto-rotulo); font-size: var(--texto-secundario); color: var(--foreground-muted); }
 .renglon-plantilla-nombre strong { display: flex; align-items: center; min-height: var(--alto-control); }
-@container (max-width: 639px) {
-  .renglon-plantilla { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
 /* Vista previa agrupada: un bloque por plantilla, con su resultado */
 .grupo-carga { display: grid; gap: var(--space-xs); padding-top: var(--space-sm); border-top: 1px solid var(--border); min-width: 0; }
 .grupo-carga-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin: 0; font-size: var(--texto-normal); min-width: 0; }
@@ -1951,11 +1998,6 @@ main:focus-visible { box-shadow: none; }
 .lado-cirugia--neutro { color: var(--foreground); }
 /* Paso 3b (Q4-4): en lugar de «Imprimir hoja», qué falta para imprimirla; en palabras y en rojo oscuro, no solo color */
 .aviso-freno-imprimir { margin: 0; color: var(--status-missing-text); }
-/* «Anotar paciente»: Cirugía a la izquierda y Lado a la derecha, en el mismo renglón; se apilan bajo 768 px (y con zoom) */
-.cirugia-y-lado { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 240px); gap: var(--space-md); width: 100%; align-items: start; }
-@media (max-width: 767px) {
-  .cirugia-y-lado { grid-template-columns: minmax(0, 520px); }
-}
 
 /* ---------- Hoja de materiales impresa (§6.3): solo con «Imprimir hoja»; Ctrl+P en otra pantalla imprime como antes ---------- */
 .hoja-impresion { display: none; }

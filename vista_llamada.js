@@ -131,9 +131,9 @@
           crearGrupoOpciones({ id: 'llamada-toma', leyenda: '¿Toma un antiagregante o anticoagulante?', tipo: 'radio', valor: toma,
             opciones: [{ valor: 'si', texto: 'Sí' }, { valor: 'no', texto: 'No' }, { valor: 'noSe', texto: 'No se sabe' }] }),
           crearElemento('div', { clase: 'rejilla-campos', id: 'llamada-toma-datos', hidden: toma !== 'si' }, [
-            crearCampo({ id: 'llamada-antiagregante-nombre', etiqueta: 'Cuál', valor: a.nombre || '', opcional: true }),
+            crearCampo({ id: 'llamada-antiagregante-nombre', etiqueta: 'Cuál', valor: a.nombre || '', opcional: true, ancho: 'medio' }),
             crearCampo({ id: 'llamada-antiagregante-dias', etiqueta: 'Días para dejarlo', valor: Number.isInteger(a.dias) ? String(a.dias) : '', opcional: true,
-              pista: `Los de este paciente. Si se deja vacío: ${AJ.diasAntiagreganteSinDato}, nunca menos.`, atributos: { inputmode: 'numeric', clase: 'control-corto' } }),
+              pista: `Los de este paciente. Si se deja vacío: ${AJ.diasAntiagreganteSinDato}, nunca menos.`, atributos: { inputmode: 'numeric' }, ancho: 'minimo' }),
           ]),
         ]),
         crearGrupoOpciones({ id: 'llamada-resultado', leyenda: '¿Qué pasó en la llamada?', tipo: 'radio',

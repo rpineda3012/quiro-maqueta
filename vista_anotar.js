@@ -53,9 +53,10 @@
       const titular = puedeAgregarALaTabla();
       // loop_029 (§5): si la lista usa el lado, lo escrito no lo trae (D-L6)
       const sinLado = R.usaLado(AJ) ? ' Sin el lado: el lado se elige aparte.' : '';
+      // El botón va en su propia celda (a lo ancho de la rejilla) para que conserve su ancho natural, a la izquierda.
       return [
-        crearBotonIconoTexto({ icono: 'plus', texto: titular ? 'Agregar tipo local' : 'Escribir otra cirugía',
-          atributos: { id: 'boton-tipo-local', 'aria-expanded': 'false', 'aria-controls': 'tipo-local-zona' } }),
+        crearElemento('div', { clase: 'acciones-form' }, [crearBotonIconoTexto({ icono: 'plus', texto: titular ? 'Agregar tipo local' : 'Escribir otra cirugía',
+          atributos: { id: 'boton-tipo-local', 'aria-expanded': 'false', 'aria-controls': 'tipo-local-zona' } })]),
         crearElemento('div', { clase: 'tipo-local', id: 'tipo-local-zona', hidden: true }, [
           titular
             ? crearCampo({ id: 'tipo-local', etiqueta: 'Nombre del tipo local', pista: `Se agrega a la tabla de cirugías de esta lista, marcado «local». Lo del hospital no cambia.${sinLado}` })
@@ -94,8 +95,8 @@
     };
 
     function crearCampoCie(b) {
-      const campo = I.crearCombobox({
-        id: ID_CAMPO_CIE, etiqueta: `Código ${nombreVersionCie()} del diagnóstico`, opcional: true, valor: b.cieEscrito,
+      return I.crearCombobox({
+        id: ID_CAMPO_CIE, etiqueta: `Código ${nombreVersionCie()} del diagnóstico`, opcional: true, valor: b.cieEscrito, ancho: 'largo',
         pista: `Busque por palabras o por código (s820 encuentra S82.0). ${D.ROTULO_MUESTRA_CIE10}.`,
         atributos: { 'data-dato': 'cieEscrito' },
         despues: [crearElemento('p', { clase: 'combobox-elegido', id: 'pac-cie-elegido', hidden: !b.cieCodigo }, crearElegidoCie(b.cieCodigo))],
@@ -115,8 +116,6 @@
           revisarSiYaSeMostro();
         },
       });
-      campo.classList.add('campo-ancho');
-      return campo;
     }
 
     function quitarCie() {
@@ -129,20 +128,23 @@
     }
 
     // loop_029 (§5): obligatorio y sin valor por defecto; a la derecha de «Cirugía» (el recuadro que marcó el dueño).
+    // loop_030 (§4.1): en la rejilla compacta baja entero, debajo de «Cirugía» (a medias dejaría medio renglón vacío).
     function crearCampoLado(b) {
       const opciones = [crearElemento('option', { value: '', texto: 'Elija el lado' }),
         ...R.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
       return crearCampo({ id: ID_CAMPO_LADO, etiqueta: 'Lado', tipo: 'select', valor: b.lado, opcionesSelect: opciones,
         pista: 'Derecho, izquierdo o bilateral. Si la cirugía no tiene lado, elija «No aplica».', ayuda: { tema: 'lado', nombre: 'lado de la cirugía' },
-        atributos: { 'data-dato': 'lado' } });
+        atributos: { 'data-dato': 'lado' }, ancho: 'medio', enCompacto: 'entero' });
     }
 
-    function crearCampoCirugiaYLado(b) {
+    // Sin el lado, «Cirugía» cierra sola su renglón (loop_030, §4.1).
+    function crearCamposCirugiaYLado(b) {
       const cirugia = crearCampo({ id: 'pac-cirugia', etiqueta: 'Cirugía', tipo: 'select', valor: b.cirugia, opcionesSelect: crearOpcionesCirugia(),
-        ayuda: { tema: 'tipoLocal', nombre: 'tipos de cirugía' } });
-      return R.usaLado(AJ) ? crearElemento('div', { clase: 'cirugia-y-lado' }, [cirugia, crearCampoLado(b)]) : cirugia;
+        ayuda: { tema: 'tipoLocal', nombre: 'tipos de cirugía' }, ancho: R.usaLado(AJ) ? 'amplio' : 'completo' });
+      return R.usaLado(AJ) ? [cirugia, crearCampoLado(b)] : [cirugia];
     }
 
+    // loop_030 (§4.1): «Datos básicos» es UNA rejilla de 12 columnas: 6·3·3 · 6·6 · 8·4 · 12, en el orden de siempre.
     function pintar() {
       const b = vista.borradorAnotar;
       const cuerpo = $('anotar-cuerpo');
@@ -151,25 +153,24 @@
         crearElemento('fieldset', { clase: 'grupo-campos' }, [
           crearElemento('legend', { texto: 'Datos básicos' }),
           crearElemento('div', { clase: 'rejilla-campos' }, [
-            crearCampo({ id: 'pac-nombre', etiqueta: 'Nombres y apellidos', valor: b.nombre, atributos: { 'data-dato': 'nombre' } }),
+            crearCampo({ id: 'pac-nombre', etiqueta: 'Nombres y apellidos', valor: b.nombre, atributos: { 'data-dato': 'nombre' }, ancho: 'largo' }),
             crearCampo({ id: 'pac-cedula', etiqueta: 'Cédula', valor: b.cedula, pista: `${AJ.digitosCedula} números, sin guiones (valor de prueba)`,
-              ayuda: { tema: 'cedula', nombre: 'cédula' }, atributos: { inputmode: 'numeric', 'data-dato': 'cedula' } }),
-            crearCampo({ id: 'pac-edad', etiqueta: 'Edad', valor: b.edad, pista: 'En años', atributos: { inputmode: 'numeric', 'data-dato': 'edad', clase: 'control-corto' } }),
-            crearCampo({ id: 'pac-diagnostico', etiqueta: 'Diagnóstico', valor: b.diagnostico, atributos: { 'data-dato': 'diagnostico' } }),
+              ayuda: { tema: 'cedula', nombre: 'cédula' }, atributos: { inputmode: 'numeric', 'data-dato': 'cedula' }, ancho: 'corto' }),
+            // Mínimo por su dato; corto para cerrar el renglón con nombre y cédula
+            crearCampo({ id: 'pac-edad', etiqueta: 'Edad', valor: b.edad, pista: 'En años', atributos: { inputmode: 'numeric', 'data-dato': 'edad' }, ancho: 'corto' }),
+            crearCampo({ id: 'pac-diagnostico', etiqueta: 'Diagnóstico', valor: b.diagnostico, atributos: { 'data-dato': 'diagnostico' }, ancho: 'largo' }),
             crearCampoCie(b),
-          ]),
-          crearElemento('div', { clase: 'campo-cirugia' }, [
-            crearCampoCirugiaYLado(b),
+            ...crearCamposCirugiaYLado(b),
             ...crearZonaTipoLocal(),
+            // loop_027 (D-84; D-10): dato de seguridad, en los datos básicos
+            I.crearCampoAlergias('pac-alergias', b.alergias),
           ]),
-          // loop_027 (D-84; D-10): dato de seguridad, en los datos básicos
-          I.crearCampoAlergias('pac-alergias', b.alergias),
         ]),
         crearElemento('fieldset', { clase: 'grupo-campos' }, [
           crearElemento('legend', {}, ['Datos que usa esta lista', crearBotonAyuda('camposLista', 'datos que usa esta lista')]),
           crearElemento('div', { clase: 'rejilla-campos' }, [
             ...I.crearCamposTelefonos({ telefono: 'pac-telefono', telefonoFamiliar: 'pac-telefono-familiar' }, b),
-            crearCampo({ id: 'pac-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true }),
+            crearCampo({ id: 'pac-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, ancho: 'completo' }),
           ]),
         ]),
       );

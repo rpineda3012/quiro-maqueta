@@ -161,11 +161,27 @@
       });
     }
 
+    // ---------- Tamaño de un campo en la rejilla (loop_030, DISENO_OCUPACION_ESPACIO.md §3 y §8) ----------
+    // La vista pide un NOMBRE de la escala; cuánto mide lo decide estilos.css. Sin tamaño, la celda ocupa todo el ancho
+    // de su rejilla (así ninguna llamada anterior cambia). enCompacto: la excepción para la rejilla de menos de 600 px.
+    const ANCHOS_CAMPO = Object.freeze(['minimo', 'corto', 'medio', 'largo', 'amplio', 'completo']);
+    const ANCHOS_EN_COMPACTO = Object.freeze(['mitad', 'entero']);
+    const estaIndicado = (valor) => valor !== undefined && valor !== null;
+
+    function armarClasesTamano({ clase, ancho, enCompacto } = {}) {
+      if (estaIndicado(ancho) && !ANCHOS_CAMPO.includes(ancho)) throw new Error(`Tamaño de campo desconocido: «${ancho}» (vale: ${ANCHOS_CAMPO.join(', ')})`);
+      if (estaIndicado(enCompacto) && !ANCHOS_EN_COMPACTO.includes(enCompacto)) {
+        throw new Error(`Tamaño en compacto desconocido: «${enCompacto}» (vale: ${ANCHOS_EN_COMPACTO.join(', ')})`);
+      }
+      return [clase, estaIndicado(ancho) ? `ancho-${ancho}` : null, estaIndicado(enCompacto) ? `compacto-${enCompacto}` : null].filter(Boolean).join(' ');
+    }
+
     // ---------- Campos de formulario (error junto al campo y resumen arriba) ----------
     // Regla de loop_019 (decisión 3; WCAG 2.2, 3.3.2): rótulo arriba, casilla, y la ayuda DEBAJO de la casilla, unida con
     // aria-describedby. Así las casillas de un mismo renglón arrancan a la misma altura, tengan ayuda o no.
     function crearCampo(opcionesCampo) {
-      const { id, etiqueta, tipo, valor, opcional, pista, ayuda, atributos, opcionesSelect } = opcionesCampo;
+      const { id, etiqueta, tipo, valor, opcional, pista, ayuda, atributos, opcionesSelect, ancho, enCompacto } = opcionesCampo;
+      const clase = armarClasesTamano({ clase: 'campo-form', ancho, enCompacto });
       const idPista = pista ? `${id}-pista` : null;
       const rotulo = crearElemento('label', { for: id }, [etiqueta,
         opcional ? crearElemento('span', { clase: 'rotulo-opcional', texto: ' (opcional)' }) : null]);
@@ -182,7 +198,7 @@
       }
       if (idPista) control.setAttribute('aria-describedby', idPista);
       const lectura = tipo === 'date' ? crearElemento('p', { clase: 'campo-lectura', id: `${id}-lectura`, 'aria-live': 'polite' }) : null;
-      const campo = crearElemento('div', { clase: 'campo-form', 'data-campo': id }, [
+      const campo = crearElemento('div', { clase, 'data-campo': id }, [
         crearElemento('div', { clase: 'campo-rotulo' }, [rotulo, ayuda ? crearBotonAyuda(ayuda.tema, ayuda.nombre) : null]),
         control,
         lectura,
@@ -201,29 +217,28 @@
       alergias: 'A qué es alérgico (medicamentos, látex, alimentos…). Si no tiene, déjelo en blanco.',
     });
 
-    // ids: { telefono, telefonoFamiliar } → id de cada campo; valores: lo escrito hasta ahora.
+    // ids: { telefono, telefonoFamiliar } → id de cada campo; valores: lo escrito hasta ahora. Los dos comparten renglón
+    // a medias, también en la rejilla compacta (§4.1 y §4.2: Anotar y la ficha).
     function crearCamposTelefonos(ids, valores) {
       return ['telefono', 'telefonoFamiliar'].map((dato) => crearCampo({
         id: ids[dato], etiqueta: R.CAMPOS_DATOS_PACIENTE[dato], tipo: 'tel', valor: valores[dato], opcional: true, pista: PISTAS_CONTACTO[dato],
-        atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO, 'data-dato': dato },
+        atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO, 'data-dato': dato }, ancho: 'largo', enCompacto: 'mitad',
       }));
     }
 
     function crearCampoAlergias(id, valor) {
-      const campo = crearCampo({ id, etiqueta: R.CAMPOS_DATOS_PACIENTE.alergias, valor, opcional: true, pista: PISTAS_CONTACTO.alergias,
-        atributos: { maxlength: R.MAXIMO_LETRAS_ALERGIAS, 'data-dato': 'alergias' } });
-      campo.className = `${campo.className} campo-ancho`;
-      return campo;
+      return crearCampo({ id, etiqueta: R.CAMPOS_DATOS_PACIENTE.alergias, valor, opcional: true, pista: PISTAS_CONTACTO.alergias,
+        atributos: { maxlength: R.MAXIMO_LETRAS_ALERGIAS, 'data-dato': 'alergias' }, ancho: 'completo' });
     }
 
     // Grupo de opciones (radios o casillas, loop_017): un fieldset con su leyenda, cada opción en una etiqueta de
     // 32 px (loop_026) y el error enlazado al grupo (mismo contrato que «Campo de formulario»).
     // opciones: { id, leyenda, nombre, tipo: 'radio' | 'checkbox', opciones: [{ valor, texto, id? }], valor, pista, oculto }
     function crearGrupoOpciones(opcionesGrupo) {
-      const { id, leyenda, nombre, tipo, opciones: lista, valor, pista, oculto: esOculto } = opcionesGrupo;
+      const { id, leyenda, nombre, tipo, opciones: lista, valor, pista, oculto: esOculto, ancho, enCompacto } = opcionesGrupo;
       const idPista = pista ? `${id}-pista` : null;
       const grupo = crearElemento('fieldset', {
-        clase: 'campo-form grupo-opciones', id, 'data-campo': id, tabindex: '-1',
+        clase: armarClasesTamano({ clase: 'campo-form grupo-opciones', ancho, enCompacto }), id, 'data-campo': id, tabindex: '-1',
         role: tipo === 'radio' ? 'radiogroup' : null, 'aria-describedby': idPista, hidden: esOculto || null,
       }, [
         crearElemento('legend', { clase: 'grupo-opciones-leyenda', texto: leyenda }),
@@ -248,8 +263,9 @@
     const ESPERA_ANUNCIO_MS = 500;
 
     function crearCombobox(opcionesCombo) {
-      const { id, etiqueta, pista, opcional, valor, atributos, despues, buscar, alElegir, alEscribir } = opcionesCombo;
+      const { id, etiqueta, pista, opcional, valor, atributos, despues, buscar, alElegir, alEscribir, ancho, enCompacto } = opcionesCombo;
       if (!C || typeof buscar !== 'function' || typeof alElegir !== 'function') throw new Error('El combobox necesita el buscador, qué buscar y qué hacer al elegir');
+      const claseCampo = armarClasesTamano({ clase: 'campo-form combobox', ancho, enCompacto });
       const idLista = `${id}-lista`;
       const idPista = pista ? `${id}-pista` : null;
       const estado = { opciones: [], abierta: false, activa: -1 };
@@ -354,7 +370,7 @@
       });
 
       const rotulo = crearElemento('label', { for: id }, [etiqueta, opcional ? crearElemento('span', { clase: 'rotulo-opcional', texto: ' (opcional)' }) : null]);
-      return crearElemento('div', { clase: 'campo-form combobox', 'data-campo': id }, [
+      return crearElemento('div', { clase: claseCampo, 'data-campo': id }, [
         crearElemento('div', { clase: 'campo-rotulo' }, [rotulo]),
         crearElemento('div', { clase: 'combobox-caja' }, [input, lista]),
         idPista ? crearElemento('p', { clase: 'campo-pista', id: idPista, texto: pista }) : null,
@@ -542,6 +558,8 @@
       pintarAlergiaCabecera,
       crearCirugiaConLado,
       crearBotonAyuda,
+      ANCHOS_CAMPO,
+      armarClasesTamano,
       crearCampo,
       crearCamposTelefonos,
       crearCampoAlergias,

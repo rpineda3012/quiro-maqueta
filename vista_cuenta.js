@@ -28,8 +28,10 @@
     function crearFormMisDatos(cuenta) {
       return crearElemento('form', { id: 'form-mis-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Corregir mis datos' }, [
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'mis-datos-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre }),
-          crearCampo({ id: 'mis-datos-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: ctx.R.MAXIMO_LETRAS_TELEFONO } }),
+          // loop_030 (§4.7, D-O9): el mismo reparto que «Corregir datos» de Equipo (paso 3b: 6 · 6, por el error del teléfono)
+          crearCampo({ id: 'mis-datos-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre, ancho: 'largo' }),
+          crearCampo({ id: 'mis-datos-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: ctx.R.MAXIMO_LETRAS_TELEFONO },
+            ancho: 'largo' }),
         ]),
         ctx.equipo.crearNotaCedula(cuenta.cedula, true),
         crearElemento('div', { clase: 'acciones-form' }, [
