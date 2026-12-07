@@ -262,7 +262,10 @@
   // Cuentas inventadas (cada persona con la suya: D-10, D-59). La cédula identifica (C.9, D-19); el registro
   // profesional es opcional. Nada de esto es real. Las tres últimas no están en ninguna lista: sirven para probar
   // «Invitar» y «Compartir el acceso con quien llega» (CEDULAS_PARA_PROBAR).
-  const CUENTAS = Object.freeze({
+  // loop_031 (§3.1): las cuentas del catálogo entraron con su teléfono: llegan con el celular confirmado.
+  const confirmarTelefonos = (cuentas) => Object.freeze(Object.fromEntries(Object.entries(cuentas)
+    .map(([id, c]) => [id, Object.freeze(Object.assign({}, c, { telefonoConfirmado: true }))])));
+  const CUENTAS = confirmarTelefonos({
     'pg-ejemplo': Object.freeze({ nombre: 'Postgradista de Ejemplo', cedula: '9990000001', registroProfesional: '', telefono: '000 000 0001' }),
     'tr-ejemplo': Object.freeze({ nombre: 'Dra. Tratante de Ejemplo', cedula: '9990000002', registroProfesional: 'RP-0000-02', telefono: '000 000 0002' }),
     'tr-otro': Object.freeze({ nombre: 'Dr. Otro Tratante de Ejemplo', cedula: '9990000003', registroProfesional: 'RP-0000-03', telefono: '000 000 0003' }),
@@ -277,6 +280,29 @@
     'tr-general': Object.freeze({ nombre: 'Dra. Cirujana General de Ejemplo', cedula: '9990000011', registroProfesional: 'RP-0000-11', telefono: '000 000 0011' }),
   });
   const CEDULAS_PARA_PROBAR = Object.freeze(['9990000006', '9990000008', '9990000010']);
+
+  // ---------- loop_031 (D-95, D-96, D-031-*; DISENO_ALTA_Y_PLAN.md §3.1): el plan y la prueba ----------
+  // Todos los números del plan viven aquí; ninguna otra pieza escribe un número suelto.
+  // - diasAvisoFinCobertura: valor de prueba («no se sabe»): desde cuántos días antes la línea pasa a ámbar.
+  // - cifrasCodigo: el código de confirmación del celular (D-031-2). maximoLetrasRegistro: tope de forma (D-031-3).
+  const REGLAS_PLAN = Object.freeze({ diasPrueba: 15, diasGracia: 7, diasAvisoFinCobertura: 3, cifrasCodigo: 6, maximoLetrasRegistro: 40 });
+  const TEXTO_PRECIO = 'Precio por definir'; // D-031-6
+  // Cobertura inicial (relativa a hoy): la lista del Docente (l2) existe hace 125 días con su titular: usó su prueba hace
+  // mucho y paga su plan. Las del General las cubre el hospital: no necesitan nada.
+  const PRUEBAS_INICIALES = Object.freeze({ 'tr-otro': Object.freeze({ inicioHaceDias: 125, listaId: 'l2' }) });
+  const PLANES_INICIALES = Object.freeze({ 'tr-otro': Object.freeze({ estado: 'vigente', desdeHaceDias: 110 }) });
+  // Simulador (D-031-1): cada estado expresado CONTRA las reglas, sin días sueltos. prueba: hace cuántos días empezó la
+  // prueba; plan.pagoFallidoHace: hace cuántos días falló el pago (en gracia quedan diasAvisoFinCobertura: se ve en ámbar).
+  const SIMULACIONES = Object.freeze({
+    pruebaDia14: Object.freeze({ rotulo: (r) => `Prueba, día ${r.diasPrueba - 1}`, prueba: (r) => r.diasPrueba - 1, plan: null }),
+    pruebaVencida: Object.freeze({ rotulo: () => 'Prueba vencida', prueba: (r) => r.diasPrueba, plan: null }),
+    pagoFallidoGracia: Object.freeze({ rotulo: () => 'Pago fallido (en gracia)', prueba: (r) => r.diasPrueba * 3,
+      plan: Object.freeze({ pagoFallidoHace: (r) => r.diasGracia - r.diasAvisoFinCobertura }) }),
+    soloLectura: Object.freeze({ rotulo: () => 'Solo lectura', prueba: (r) => r.diasPrueba * 3, plan: Object.freeze({ pagoFallidoHace: (r) => r.diasGracia }) }),
+  });
+  // Cédulas inventadas que pasan el módulo 10, para probar el alta (P-6): números de patrón repetido, sin nombre real al
+  // lado; cualquier número válido puede estar asignado a alguien, por eso se marcan como inventadas (D-20).
+  const CEDULAS_VALIDAS_PARA_PROBAR = Object.freeze(['1717171712', '0919191916', '0101010106', '2424242424']);
 
   // Dos hospitales inventados (decisión 7): el General adoptó QUIRO y lo administra una persona; el Docente no, así que
   // lo del hospital se cambia en la lista (D-56, caso no claro 5).
@@ -603,7 +629,7 @@
     FECHAS_TENTATIVAS_EN_DIAS, ULTIMA_NOVEDAD_HACE_DIAS,
     SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, DATOS_CONTACTO, PEDIDOS_POR_TELEFONO, LADOS_INVENTADOS, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
     ANTIAGREGANTES, LLAMADAS, LLAMADAS_OPERADOS, FECHAS_PASADAS,
-    CUENTAS, CEDULAS_PARA_PROBAR, HOSPITALES, ESPECIALIDADES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
+    CUENTAS, CEDULAS_PARA_PROBAR, REGLAS_PLAN, TEXTO_PRECIO, PRUEBAS_INICIALES, PLANES_INICIALES, SIMULACIONES, CEDULAS_VALIDAS_PARA_PROBAR, HOSPITALES, ESPECIALIDADES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
     PREGUNTAS_PARA_LA_PRUEBA, PLANTILLAS_HOSPITAL, DATOS_INVENTADOS_POR_LISTA, ACERCA_DE_QUIRO,
     ROTULO_MUESTRA_CIE10, MUESTRA_CIE10,
   });

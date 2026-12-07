@@ -19,6 +19,8 @@
   const TIPOS_EQUIPO = crearMapa({ computador: 'Computador', tablet: 'Tablet', telefono: 'Teléfono' });
   // Con su artículo: «la sesión de la tablet», no «del tablet» (H6 de la revisión de loop_018).
   const SESION_DE = crearMapa({ computador: 'la sesión del computador', tablet: 'la sesión de la tablet', telefono: 'la sesión del teléfono' });
+  // loop_031 (§6.1): la causa de solo lectura que pone app.js cuando la cobertura de la lista terminó
+  const CAUSA_COBERTURA = 'cobertura';
   const SIN_CUENTA = 'No hay una cuenta de QUIRO con esa cédula. Quien entra al equipo necesita su propia cuenta: QUIRO no usa cuentas compartidas.';
 
   function exigirNumero(ajustes, clave) {
@@ -140,8 +142,10 @@
       if (!Object.hasOwn(registradas, id)) return;
       const propia = registradas[id];
       const anteriores = Array.isArray(propia.nombresAnteriores) ? { nombresAnteriores: [...propia.nombresAnteriores] } : {};
+      // loop_031 (Q8): la confirmación del celular corregido viene de lo registrado, también sobre una cuenta del catálogo
+      const confirmado = typeof propia.telefonoConfirmado === 'boolean' ? { telefonoConfirmado: propia.telefonoConfirmado } : {};
       union[id] = Object.hasOwn(catalogo, id)
-        ? Object.assign({}, catalogo[id], { nombre: propia.nombre, telefono: propia.telefono }, anteriores)
+        ? Object.assign({}, catalogo[id], { nombre: propia.nombre, telefono: propia.telefono }, confirmado, anteriores)
         : Object.assign({}, propia, anteriores);
     });
     return union;
@@ -177,7 +181,8 @@
     if (estaVacio(d.cedula)) errores.cedula = 'Escriba la cédula.';
     else if (cuenta && miembros.some((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy))) errores.cedula = `${cuenta.nombre} ya está en el equipo.`;
     else if (!cuenta) {
-      const cedula = R.validarCedula(d.cedula, ajustes);
+      // loop_031 (§3.4): toda cuenta nueva pasa el dígito verificador; una cédula con cuenta no se revalida
+      const cedula = R.validarCedulaPersona(d.cedula, ajustes);
       if (cedula) errores.cedula = cedula;
       else {
         if (estaVacio(d.nombre)) errores.nombre = 'Escriba los nombres y apellidos: con esa cédula no hay cuenta en QUIRO y se le crea una.';
@@ -207,7 +212,11 @@
     lanzarPrimerError(validarDatosCuenta(datos));
     const actual = cuentas[cuentaId];
     const nombre = limpiar(datos.nombre);
-    const corregida = { nombre, cedula: actual.cedula, telefono: limpiar(datos.telefono), registroProfesional: actual.registroProfesional || '' };
+    const telefono = limpiar(datos.telefono);
+    const corregida = { nombre, cedula: actual.cedula, telefono, registroProfesional: actual.registroProfesional || '' };
+    // loop_031 (Q7): un celular nuevo pierde la confirmación; los dos datos del alta se conservan si la cuenta los tenía
+    if (typeof actual.telefonoConfirmado === 'boolean') corregida.telefonoConfirmado = actual.telefonoConfirmado && telefono === limpiar(actual.telefono);
+    if (typeof actual.registroPorValidar === 'boolean') corregida.registroPorValidar = actual.registroPorValidar;
     // H3-1: el nombre que deja de usar se guarda (sin repetir) para seguir encontrando lo que firmó con él
     const anteriores = [...new Set(listarNombresDeCuenta(actual).slice(1).concat(actual.nombre))].filter((n) => n !== nombre);
     if (anteriores.length > 0) corregida.nombresAnteriores = anteriores;
@@ -308,6 +317,7 @@
     if (!sale) errores.saleId = 'Elija quién sale.';
     else if (sale.titular) errores.saleId = 'Del tratante titular no se hace relevo aquí: la lista es suya.';
     else if (sale.bajaEl) errores.saleId = `${sale.nombre} ya está de baja.`;
+    else if (quien.causaSoloMirar === CAUSA_COBERTURA) errores.saleId = 'La lista está en solo lectura: nadie comparte el acceso hasta que vuelva a tener cobertura.';
     else if (quien.soloMirar && !quien.esTitular) errores.saleId = 'Mientras la lista está solo para mirar, el acceso lo comparte solo el tratante titular. Usted puede pedirlo.';
     else if (!quien.esTitular && quien.cuentaId !== sale.cuentaId) errores.saleId = 'El acceso lo comparte el tratante titular o quien sale.';
     const cuenta = buscarCuentaPorCedula(cuentas, d.cedula);
@@ -342,6 +352,7 @@
   // ---------- Modo de gestión (C.1, D-56, D-59) ----------
   function validarCambioModo(actual, nuevo, quien, miembros, responsableId, hoy) {
     if (!quien || !quien.esTitular) return 'El modo lo cambia solo el tratante titular.';
+    if (quien.causaSoloMirar === CAUSA_COBERTURA) return 'La lista está en solo lectura: el modo no se cambia hasta que vuelva a tener cobertura.';
     if (!esClave(MODOS, nuevo)) return 'Elija el modo: dirigida por el tratante o autogestionada.';
     if (nuevo === actual) return `La lista ya es ${MODOS[nuevo].toLowerCase()}.`;
     if (nuevo === 'autogestionada') {
@@ -360,8 +371,9 @@
 
   // H3 de la revisión (decisión del Director): con la lista solo para mirar, el acceso lo comparte solo el tratante
   // titular (los demás lo piden); antes, el titular o quien sale, si todavía no hizo su relevo (D-59).
+  // loop_031 (§6.2): en solo lectura por cobertura nadie comparte el acceso, tampoco el titular (la salida es el plan).
   function puedeCompartirAcceso(quien) {
-    if (!quien) return false;
+    if (!quien || quien.causaSoloMirar === CAUSA_COBERTURA) return false;
     if (quien.esTitular) return true;
     if (quien.soloMirar) return false;
     return Boolean(quien.miembro && !quien.miembro.titular && !quien.miembro.relevo);
@@ -392,9 +404,12 @@
   // loop_027 (§7): registro.cuentas leído del navegador. Ausente vale (un guardado de antes); lo demás se revisa entero.
   const esTextoConLetras = (v) => typeof v === 'string' && v.trim() !== '';
   // nombresAnteriores (paso 3b, H3-1) es opcional: un guardado de antes no lo trae.
+  // loop_031 (Q6): telefonoConfirmado y registroPorValidar, booleanos u omitidos (ausente = falso).
+  const esBooleanoOAusente = (v) => v === undefined || typeof v === 'boolean';
   const esCuentaGuardadaValida = (c) => esObjetoPlano(c) && esTextoConLetras(c.nombre)
     && typeof c.cedula === 'string' && typeof c.telefono === 'string' && typeof c.registroProfesional === 'string'
-    && (c.nombresAnteriores === undefined || (Array.isArray(c.nombresAnteriores) && c.nombresAnteriores.every(esTextoConLetras)));
+    && (c.nombresAnteriores === undefined || (Array.isArray(c.nombresAnteriores) && c.nombresAnteriores.every(esTextoConLetras)))
+    && esBooleanoOAusente(c.telefonoConfirmado) && esBooleanoOAusente(c.registroPorValidar);
 
   // Dos cuentas nuevas no pueden repetir la cédula: el id «c-<cédula>» es la clave del objeto y la cédula debe coincidir
   // con él (paso 3b, H3-5: por eso no hace falta otra revisión de repetidas).
@@ -439,6 +454,7 @@
     PAPELES,
     MODOS,
     TIPOS_EQUIPO,
+    CAUSA_COBERTURA,
     proponerFinRotacion,
     validarHasta,
     estaActivo,

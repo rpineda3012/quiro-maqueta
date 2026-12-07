@@ -461,13 +461,15 @@
     const editarLista = !soloMirar && !gestionHospital && Boolean(quien.esTitular);
     const editarHospital = gestionHospital || (!quien.hospitalAdopto && !soloMirar && Boolean(quien.esTitular));
     let motivoLista = null;
-    if (soloMirar) motivoLista = 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
+    // loop_031 (§6.4): solo lectura por cobertura trae su propio motivo
+    const motivoSoloMirar = quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
+    if (soloMirar) motivoLista = motivoSoloMirar;
     else if (gestionHospital) motivoLista = 'Está gestionando como el hospital: las tablas de la lista las edita su tratante titular.';
     else if (!editarLista) motivoLista = `Las edita ${titular}. Si falta un material, escríbalo en la hoja: queda propuesto.`;
     let motivoHospital = null;
     if (!editarHospital) {
       if (quien.hospitalAdopto) motivoHospital = 'Lo del hospital lo cambia quien administra QUIRO por el hospital.';
-      else if (soloMirar) motivoHospital = 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
+      else if (soloMirar) motivoHospital = motivoSoloMirar;
       else motivoHospital = `Lo del hospital lo edita ${titular} desde la lista, porque este hospital no adoptó QUIRO.`;
     }
     return {
@@ -512,7 +514,7 @@
     const c = contexto || {};
     const q = c.quien || {};
     const titular = estaVacio(c.nombreTitular) ? 'el tratante titular' : c.nombreTitular;
-    if (q.soloMirar) return 'Lista solo para mirar.';
+    if (q.soloMirar) return q.motivoSoloMirar ? 'Lista en solo lectura.' : 'Lista solo para mirar.';
     if (elemento.nivel === 'lista') {
       if (c.gestionHospital) return `Lo edita ${titular} desde la lista: apague «Gestionar como el hospital».`;
       if (!q.esTitular) return `Lo edita ${titular}.`;

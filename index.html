@@ -99,12 +99,18 @@
           <button type="button" class="segmento" data-papel="postgradista" aria-pressed="true">Postgradista</button>
           <button type="button" class="segmento" data-papel="tratante" aria-pressed="false">Tratante</button>
         </div>
+        <!-- loop_031: «Crear cuenta» (el alta por dos rutas) y «Simular» (la cobertura de la lista abierta, D-031-1) -->
+        <button type="button" class="boton boton--secundario" id="boton-crear-cuenta"><span data-icono-lucide="user-plus"></span>Crear cuenta</button>
+        <button type="button" class="boton boton--secundario" id="boton-simular" aria-expanded="false" aria-controls="panel-simular"><span data-icono-lucide="sliders-horizontal"></span>Simular</button>
         <button type="button" class="boton boton--secundario" id="boton-reiniciar"><span data-icono-lucide="rotate-ccw"></span>Reiniciar maqueta</button>
       </div>
+      <div class="panel-simular" id="panel-simular" hidden></div>
     </div>
 
     <!-- loop_028: el hospital de la lista abierta, a la vista en todas las pantallas (lo llena app.js) -->
     <p class="hospital-actual" id="hospital-actual"></p>
+    <!-- loop_031 (§4.5): qué cubre la lista abierta (hospital, plan o prueba) y qué falta -->
+    <div class="cobertura-actual" id="cobertura-actual" hidden></div>
 
     <!-- Lista solo para mirar (decisión 4 de loop_018; D-9): se ve en todas las pantallas mientras dure -->
     <div class="aviso-solo-mirar" id="aviso-solo-mirar" role="region" aria-label="Lista solo para mirar" hidden></div>
@@ -255,6 +261,15 @@
         <div class="banda banda--tarjetas" id="banda-cuenta"></div>
         <div class="region-desplazable pagina-cuerpo" id="cuenta-cuerpo"></div>
       </section>
+
+      <!-- ===================== Pantalla: Crear cuenta y Aceptar la lista (loop_031, DISENO_ALTA_Y_PLAN.md §2) ===================== -->
+      <section class="pantalla" id="pantalla-alta" data-pantalla="alta" aria-labelledby="titulo-alta" hidden>
+        <div class="banda banda--tarjetas" id="banda-alta"></div>
+        <form class="formulario" id="form-alta" novalidate aria-labelledby="titulo-alta">
+          <div class="region-desplazable pagina-cuerpo" id="alta-cuerpo"></div>
+          <div class="pie-acciones" id="alta-pie"></div>
+        </form>
+      </section>
     </main>
   </div>
 </div>
@@ -317,6 +332,8 @@
 <script src="tablas_referencia.js"></script>
 <script src="plantillas_hospital.js"></script>
 <script src="lector_csv.js"></script>
+<script src="cobertura.js"></script>
+<script src="alta.js"></script>
 <script src="guardado.js"></script>
 <script src="datos.js"></script>
 <script src="iconos.js"></script>
@@ -334,6 +351,8 @@
 <script src="vista_ajustes.js"></script>
 <script src="vista_plantillas.js"></script>
 <script src="vista_tablas.js"></script>
+<script src="vista_alta.js"></script>
+<script src="vista_plan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

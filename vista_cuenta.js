@@ -46,8 +46,8 @@
         estado.corrigiendo ? crearFormMisDatos(cuenta) : crearDatos([
           ['Nombre', cuenta.nombre],
           ['Cédula (inventada)', cuenta.cedula],
-          ['Registro profesional', cuenta.registroProfesional || 'sin anotar (es opcional)'],
-          ['Teléfono de la entrada', `${cuenta.telefono} (inventado)`],
+          ['Registro profesional', `${cuenta.registroProfesional || 'sin anotar (es opcional)'}${cuenta.registroPorValidar ? ' · por validar por QUIRO' : ''}`],
+          ['Teléfono de la entrada', `${cuenta.telefono} (inventado)${cuenta.telefonoConfirmado ? ' · confirmado' : ' · sin confirmar'}`],
         ]),
         estado.corrigiendo ? null : crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'pencil', texto: 'Corregir mis datos', atributos: { id: 'cuenta-corregir-datos' } })]),
         crearAvisoInfo([crearElemento('strong', { texto: 'En la maqueta no hay contraseña ni entrada real.' }),
@@ -85,7 +85,7 @@
 
     // ---------- Mis listas (decisión 7) ----------
     function crearMisListas(cuentaId) {
-      const filas = D.LISTAS.map((l) => {
+      const filas = ctx.listarDefiniciones().map((l) => {
         const lista = ctx.registroCompleto.listas[l.id];
         const miembro = lista.equipo.filter((m) => m.cuentaId === cuentaId).at(-1);
         if (!miembro) return null;
@@ -95,6 +95,8 @@
           crearElemento('span', { clase: 'material-nombre', texto: l.nombre }),
           crearElemento('span', { clase: 'material-dato', texto: D.HOSPITALES[l.hospitalId].nombre }),
           crearElemento('span', { clase: 'material-dato', texto: `${Q.PAPELES[miembro.papel]}${miembro.titular ? ' titular' : ''} · desde el ${ctx.describirFecha(miembro.desde)} · ${desc.texto}` }),
+          // loop_031 (§4.5): la cobertura de cada lista, en corto
+          crearElemento('span', { clase: 'material-dato', texto: ctx.describirCoberturaLista(l.id, cuentaId).corto }),
           crearElemento('span', { clase: 'material-acciones' }, [abierta
             ? crearElemento('span', { clase: 'nota nota--info', texto: 'Es la lista abierta.' })
             : crearBotonIconoTexto({ icono: 'folder-open', texto: 'Abrir', clase: 'boton--fila', textoOculto: `: ${l.nombre}`, atributos: { 'data-abrir-lista': l.id } })]),
@@ -106,7 +108,7 @@
     // ---------- Mis acciones (C.8: lo que cada uno anota queda firmado y visible) ----------
     function armarEntradas() {
       const entradas = [];
-      D.LISTAS.forEach((l) => {
+      ctx.listarDefiniciones().forEach((l) => {
         const lista = ctx.registroCompleto.listas[l.id];
         lista.pacientes.forEach((p) => p.historial.forEach((e) => entradas.push(Object.assign({ donde: `${p.nombre} · ${l.nombre}` }, e))));
         lista.equipoHistorial.forEach((e) => entradas.push(Object.assign({ donde: `Equipo · ${l.nombre}` }, e)));
@@ -157,6 +159,7 @@
       ])]));
       $('cuenta-cuerpo').replaceChildren(
         crearMisDatos(cuenta),
+        ctx.plan.crearSeccionPlan(persona), // loop_031 (§4.6): solo para quien es titular de una lista sin contrato
         crearSesiones(persona.cuentaId),
         crearMisListas(persona.cuentaId),
         crearMisAcciones(cuenta),
@@ -178,10 +181,12 @@
     // ---------- Selector de lista de la barra lateral (decisión 7): un botón que despliega las listas ----------
     function pintarSelectorLista() {
       const activa = ctx.registroCompleto.listaActiva;
-      $('selector-lista-opciones').replaceChildren(...D.LISTAS.map((l) => crearElemento('li', {}, [
+      $('selector-lista-opciones').replaceChildren(...ctx.listarDefiniciones().map((l) => crearElemento('li', {}, [
         crearElemento('button', { type: 'button', clase: 'selector-lista-opcion', 'data-abrir-lista': l.id, 'aria-current': l.id === activa ? 'true' : null }, [
           crearElemento('span', { clase: 'selector-lista-nombre', texto: l.nombre }),
           crearElemento('span', { clase: 'selector-lista-hospital', texto: `${D.HOSPITALES[l.hospitalId].nombre}${l.id === activa ? ' · abierta' : ''}` }),
+          // loop_031 (§4.5): la cobertura de la lista, en corto
+          crearElemento('span', { clase: 'selector-lista-cobertura', texto: ctx.describirCoberturaLista(l.id).corto }),
         ]),
       ])));
     }

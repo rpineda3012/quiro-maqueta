@@ -3,7 +3,8 @@
 // persona y firma, navegación entre pantallas, ayuda, menú plegable, confirmación y atajos de URL.
 // Piezas comunes: interfaz.js · pantallas: vista_*.js · reglas: estado.js, reglas.js, materiales.js,
 // medicion.js, ajustes.js, equipo.js, tablas_referencia.js, plantillas_hospital.js, lector_csv.js y buscador_cie.js ·
-// guardado: guardado.js (versión 6 desde loop_025, que abre la 5 y la 4 sin pérdida) · datos: datos.js.
+// guardado: guardado.js (versión 7 desde loop_031, que abre la 6, la 5 y la 4 sin pérdida) · datos: datos.js.
+// loop_031: alta por dos rutas (alta.js, vista_alta.js) y cobertura de cada lista (cobertura.js, vista_plan.js).
 // Todo cambio queda en el registro, que se guarda SOLO en este navegador (decisión 17 de loop_016).
 // Desde loop_018 el registro tiene todas las listas de la persona de ejemplo (decisión 7; tres desde loop_025, D.LISTAS); las pantallas ven la lista
 // abierta, y los ajustes que la maqueta usa se leen del valor que rige en esa lista (decisión 9).
@@ -21,6 +22,9 @@
   const G = globalThis.QuiroGuardado;
   const CSV = globalThis.QuiroCsv;
   const CIE = globalThis.QuiroCie;
+  // loop_031: la cobertura de cada lista y el alta (DISENO_ALTA_Y_PLAN.md)
+  const C = globalThis.QuiroCobertura;
+  const AL = globalThis.QuiroAlta;
   const VISTAS = {
     lista: globalThis.QuiroVistaLista,
     anotar: globalThis.QuiroVistaAnotar,
@@ -34,8 +38,10 @@
     equipo: globalThis.QuiroVistaEquipo,
     ajustes: globalThis.QuiroVistaAjustes,
     tablas: globalThis.QuiroVistaTablas,
+    alta: globalThis.QuiroVistaAlta,
+    plan: globalThis.QuiroVistaPlan,
   };
-  if (!E || !R || !D || !M || !MED || !A || !Q || !T || !P || !G || !CSV || !CIE || !globalThis.QuiroInterfaz || !globalThis.QuiroVistaPlantillas || Object.values(VISTAS).some((v) => !v)) {
+  if (!E || !R || !D || !M || !MED || !A || !Q || !T || !P || !G || !CSV || !CIE || !C || !AL || !globalThis.QuiroInterfaz || !globalThis.QuiroVistaPlantillas || Object.values(VISTAS).some((v) => !v)) {
     throw new Error('La maqueta necesita estado.js, reglas.js, materiales.js, medicion.js, ajustes.js, equipo.js, buscador_cie.js, tablas_referencia.js, plantillas_hospital.js, lector_csv.js, guardado.js, datos.js, interfaz.js y las vistas cargados antes de app.js');
   }
 
@@ -50,12 +56,16 @@
   const CATALOGOS_GUARDADO = Object.freeze({ CUENTAS: D.CUENTAS, LISTAS: D.LISTAS, HOSPITALES: D.HOSPITALES, CATALOGO_AJUSTES: D.CATALOGO_AJUSTES, PERSONAS: D.PERSONAS,
     ESPECIALIDADES: D.ESPECIALIDADES });
   const DURACION_AVISO_BREVE_MS = 4000;
-  const PANTALLAS = Object.freeze(['lista', 'anotar', 'calendario', 'materiales', 'medicion', 'equipo', 'ajustes', 'cuenta']);
+  const PANTALLAS = Object.freeze(['lista', 'anotar', 'calendario', 'materiales', 'medicion', 'equipo', 'ajustes', 'cuenta', 'alta']);
   const TITULOS_PANTALLA = Object.freeze({
     lista: 'Lista de espera', anotar: 'Anotar paciente', calendario: 'Calendario del quirófano', materiales: 'Hoja de materiales', medicion: 'Medición',
-    equipo: 'Equipo de la lista', ajustes: 'Ajustes', cuenta: 'Mi cuenta',
+    equipo: 'Equipo de la lista', ajustes: 'Ajustes', cuenta: 'Mi cuenta', alta: 'Crear cuenta',
   });
+  // loop_031 (§2.5): los catálogos con los que alta.js valida y arma una lista nueva
+  const CATALOGOS_ALTA = Object.freeze({ CUENTAS: D.CUENTAS, LISTAS: D.LISTAS, HOSPITALES: D.HOSPITALES, ESPECIALIDADES: D.ESPECIALIDADES, CATALOGO_AJUSTES: D.CATALOGO_AJUSTES });
   const PAPELES_FIRMA = Object.freeze({ administrador: 'Administra QUIRO por el hospital', maqueta: 'Maqueta' });
+  // loop_031 (§6.1): la causa de «solo para mirar» de D-9 (nadie a cargo); la otra es Q.CAUSA_COBERTURA
+  const CAUSA_EQUIPO = 'equipo';
   const DEFINICION_MODO = D.CATALOGO_AJUSTES.find((d) => d.id === 'C.1');
 
   const RESUMEN_GENERAL = Object.freeze({
@@ -408,6 +418,23 @@
         'En «Mis acciones» está todo lo que usted firmó, como en el historial de cada paciente.',
       ],
     },
+    // ---------- loop_031 (D-95, D-96) ----------
+    soloLectura: {
+      titulo: 'Lista en solo lectura',
+      parrafos: () => [
+        'Una lista la cubre el hospital con contrato, el plan de su tratante titular o la prueba gratis del titular. Cuando nada la cubre (terminó la prueba, o pasaron los días de gracia de un pago fallido), queda en solo lectura.',
+        `En solo lectura se ve todo y nada se borra: los pacientes no pierden su lugar. No se anota ni se cambia nada hasta que el titular contrate el plan o el hospital la cubra con un contrato. Tras un pago fallido hay ${D.REGLAS_PLAN.diasGracia} días de gracia.`,
+        'Pregunta para la prueba: ¿qué esperaría que pase con su lista cuando termina la prueba?',
+      ],
+    },
+    miPlan: {
+      titulo: 'Mi plan',
+      parrafos: () => [
+        `La prueba gratis dura ${D.REGLAS_PLAN.diasPrueba} días y es una sola por tratante titular. La paga el profesional o el hospital, nunca el paciente.`,
+        'El plan del tratante cubre todas sus listas de hospitales sin contrato, e incluye puestos para su equipo. La maqueta no cobra ni pide datos de pago; el precio está por definir.',
+        'Pregunta para la prueba: en su servicio, ¿quién crearía la lista: el tratante o la postgradista?',
+      ],
+    },
   });
 
   const armarEstadosAyuda = () => [
@@ -740,15 +767,22 @@
     }, SEMILLA_TABLAS, CATALOGOS_GUARDADO);
   }
 
-  // Un registro nuevo y uno migrado siguen el mismo camino: el nuevo de la 5 se pasa a la 6 con él mismo como base.
+  // loop_031 (§7): las pruebas y los planes iniciales, relativos a hoy (PRUEBAS_INICIALES y PLANES_INICIALES de datos.js)
+  function crearCoberturaInicial() {
+    const pruebas = Object.fromEntries(Object.entries(D.PRUEBAS_INICIALES).map(([id, p]) => [id, { inicio: fechaHaceDias(p.inicioHaceDias), listaId: p.listaId }]));
+    const planes = Object.fromEntries(Object.entries(D.PLANES_INICIALES).map(([id, p]) => [id, { estado: p.estado, desde: fechaHaceDias(p.desdeHaceDias), pagoFallidoEl: null }]));
+    return { pruebas, planes };
+  }
+
+  // Un registro nuevo y uno migrado siguen el mismo camino: el nuevo de la 5 se pasa a la 6 con él mismo como base, y a la 7.
   function crearRegistroInicial() {
     const v5 = crearRegistroNuevoV5();
-    return G.migrarDe5a6(v5, v5, CATALOGOS_GUARDADO);
+    return G.migrarDe6a7(G.migrarDe5a6(v5, v5, CATALOGOS_GUARDADO), crearCoberturaInicial(), CATALOGOS_GUARDADO);
   }
 
   // ---------- Guardado en el navegador (decisión 17 de loop_016; decisión 1 de loop_022; loop_025) ----------
-  // migrado: se abrió un guardado de la versión 4 o 5 y se pasó a la 6 (sin aviso de pérdida: no se pierde nada).
-  // versionViejaProtegida: lo leído era de la versión 4 o 5 y no se pudo abrir; quedó respaldado y su clave no se pisa: se
+  // migrado: se abrió un guardado de la versión 4, 5 o 6 y se pasó a la 7 (sin aviso de pérdida: no se pierde nada).
+  // versionViejaProtegida: lo leído era de la versión 4, 5 o 6 y no se pudo abrir; quedó respaldado y su clave no se pisa: se
   // trabaja con los datos inventados solo en memoria hasta que la persona pida «Reiniciar maqueta» (H1 de loop_022).
   const almacen = { disponible: true, descartado: false, migrado: false, versionViejaProtegida: false };
 
@@ -756,7 +790,7 @@
   // («constructor», «toString» o «__proto__» no lo son; H2 de la revisión de loop_016).
   const esPapelValido = (papel) => typeof papel === 'string' && Object.hasOwn(D.PERSONAS, papel);
 
-  // Antes de cualquier escritura de la versión 6 se guarda aparte el texto de la 4 o la 5 (revertir = volver a leerlo).
+  // Antes de cualquier escritura de la versión 7 se guarda aparte el texto de la 4, la 5 o la 6 (revertir = volver a leerlo).
   // Si el navegador no deja guardar el respaldo, tampoco se sobrescribe nada: se sigue solo en memoria.
   function guardarRespaldo(clave, texto) {
     try {
@@ -768,9 +802,9 @@
     }
   }
 
-  // Lee y valida con guardado.js (abrirGuardado): la 6 válida se usa; la 5 o la 4 válidas se respaldan y se pasan a la 6;
-  // una 4 o 5 que no se puede abrir se respalda y no se pisa (versionViejaProtegida); lo demás (ilegible o de otra
-  // versión) se descarta con el aviso de siempre y vuelven los datos inventados.
+  // Lee y valida con guardado.js (abrirGuardado): la 7 válida se usa; la 6, la 5 o la 4 válidas se respaldan y se pasan a
+  // la 7; una 4, 5 o 6 que no se puede abrir se respalda y no se pisa (versionViejaProtegida); lo demás (ilegible, una 7
+  // inválida o de otra versión) se descarta con el aviso de siempre y vuelven los datos inventados.
   function leerRegistroGuardado() {
     let texto = null;
     try {
@@ -779,8 +813,9 @@
       almacen.disponible = false;
       return null;
     }
-    const lectura = G.abrirGuardado(texto, SEMILLA_TABLAS, CATALOGOS_GUARDADO, crearRegistroNuevoV5);
-    const respaldos = [[G.CLAVE_RESPALDO_V4, lectura.respaldoV4], [G.CLAVE_RESPALDO_V5, lectura.respaldoV5]].filter(([, t]) => t !== null);
+    const lectura = G.abrirGuardado(texto, SEMILLA_TABLAS, CATALOGOS_GUARDADO, crearRegistroNuevoV5, crearCoberturaInicial);
+    const respaldos = [[G.CLAVE_RESPALDO_V4, lectura.respaldoV4], [G.CLAVE_RESPALDO_V5, lectura.respaldoV5], [G.CLAVE_RESPALDO_V6, lectura.respaldoV6]]
+      .filter(([, t]) => t !== null);
     const respaldada = respaldos.length > 0 && respaldos.every(([clave, t]) => guardarRespaldo(clave, t));
     // H-QA4-5: lo descartado que no es una 4 o una 5 se guarda aparte antes de la primera escritura; si no se puede,
     // guardarRespaldo apaga el guardado y nada se pisa.
@@ -834,7 +869,10 @@
   // ---------- Lista abierta, sus ajustes y su contexto (loop_018, decisiones 7 a 9) ----------
   // Las pantallas leen la lista abierta por ctx.registro; aquí se ve el registro entero (todas las listas de D.LISTAS).
   const obtenerRegistroLista = () => registro.listas[registro.listaActiva];
-  const obtenerDefinicionLista = (id) => D.LISTAS.find((l) => l.id === (id || registro.listaActiva));
+  // loop_031 (§5.4): las listas del catálogo más las creadas en el alta; un solo lugar
+  const listarDefiniciones = () => [...D.LISTAS, ...registro.listasCreadas];
+  // Se lee sola (sin listarDefiniciones): las pruebas de loop_028 la aíslan con un registro de prueba sin listas creadas
+  const obtenerDefinicionLista = (id) => [...D.LISTAS, ...(registro.listasCreadas || [])].find((l) => l.id === (id || registro.listaActiva));
   const obtenerHospital = () => D.HOSPITALES[obtenerDefinicionLista().hospitalId];
 
   function obtenerLugar() {
@@ -879,13 +917,46 @@
   }
 
   // ---------- Persona, permisos y firma ----------
+  // loop_031 (§5.3): las personas de «Ver como» de una lista creada se derivan de su equipo; si el papel pedido no tiene a
+  // nadie (lista sin postgradista), se ve con el otro papel: nunca una persona sin cuenta.
+  const obtenerPersonasLista = (id) => AL.derivarPersonas(obtenerDefinicionLista(id), registro.listas[id || registro.listaActiva].equipo, HOY);
+  const OTRO_PAPEL = Object.freeze({ postgradista: 'tratante', tratante: 'postgradista' });
+
   function obtenerPersona() {
-    const papel = esPapelValido(registro.papel) ? registro.papel : 'postgradista';
-    return crearFirmante(obtenerDefinicionLista().personas[papel], papel);
+    const pedido = esPapelValido(registro.papel) ? registro.papel : 'postgradista';
+    const personas = obtenerPersonasLista();
+    const papel = personas[pedido] ? pedido : OTRO_PAPEL[pedido];
+    return crearFirmante(personas[papel], papel);
   }
 
   const obtenerEquipo = () => obtenerRegistroLista().equipo;
-  const obtenerAcceso = () => Q.calcularAccesoLista(obtenerEquipo(), obtenerModo(), HOY);
+  // loop_031 (P-9): los equipos de todas las listas dicen quién es postgradista (no puede ser titular en la ruta B)
+  const listarEquipos = () => Object.values(registro.listas).map((l) => l.equipo);
+
+  // ---------- loop_031 (§4, §6.1): cobertura de una lista y acceso efectivo (equipo o cobertura) ----------
+  function obtenerCobertura(listaId) {
+    const def = obtenerDefinicionLista(listaId);
+    const delTitular = (mapa) => (Object.hasOwn(mapa, def.titularId) ? mapa[def.titularId] : null);
+    return C.calcularCobertura({ hospital: D.HOSPITALES[def.hospitalId], prueba: delTitular(registro.pruebas), plan: delTitular(registro.planes) }, HOY, D.REGLAS_PLAN);
+  }
+
+  // Las palabras de la cobertura, en la voz de quien mira (el titular o los demás)
+  function describirCoberturaLista(listaId, cuentaId) {
+    const def = obtenerDefinicionLista(listaId);
+    const mira = cuentaId || obtenerPersona().cuentaId;
+    return C.describirCobertura(obtenerCobertura(def.id), { nombreHospital: D.HOSPITALES[def.hospitalId].nombre, nombreTitular: nombreDeCuenta(def.titularId),
+      esTitular: mira === def.titularId, reglas: D.REGLAS_PLAN });
+  }
+
+  // Si las dos causas están, gana la cobertura: que alguien reciba la lista no la saca de solo lectura (la salida es el plan).
+  function obtenerAcceso() {
+    const equipo = Q.calcularAccesoLista(obtenerEquipo(), obtenerModo(), HOY);
+    const cobertura = obtenerCobertura(registro.listaActiva);
+    let causa = null;
+    if (cobertura.soloLectura) causa = Q.CAUSA_COBERTURA;
+    else if (equipo.soloMirar) causa = CAUSA_EQUIPO;
+    return Object.assign({}, equipo, { soloMirar: causa !== null, causa, cobertura });
+  }
 
   // Quién está mirando, para las reglas de ajustes y de equipo.
   function obtenerQuien() {
@@ -897,6 +968,9 @@
       esResponsable: Boolean(acceso.responsable && acceso.responsable.cuentaId === persona.cuentaId),
       hospitalAdopto: obtenerHospital().adoptoQuiro,
       soloMirar: acceso.soloMirar,
+      causaSoloMirar: acceso.causa,
+      motivoSoloMirar: acceso.causa === Q.CAUSA_COBERTURA ? C.TEXTO_SOLO_LECTURA : null,
+      cobertura: acceso.cobertura,
       miembro: obtenerEquipo().find((m) => m.cuentaId === persona.cuentaId && Q.estaActivo(m, HOY)) || null,
     };
   }
@@ -983,7 +1057,7 @@
     guardarRegistro();
     evaluarTodos();
   }
-  const listarListasDelHospital = () => D.LISTAS.filter((l) => l.hospitalId === obtenerHospitalId()).map((l) => registro.listas[l.id]);
+  const listarListasDelHospital = () => listarDefiniciones().filter((l) => l.hospitalId === obtenerHospitalId()).map((l) => registro.listas[l.id]);
 
   // Para lo nuevo, los motivos activos; para validar o describir lo viejo, todos (también los retirados).
   function obtenerMotivos(opciones) {
@@ -1175,6 +1249,8 @@
     P, obtenerTablasCompletas, obtenerTablaPlantillas, registrarCambioPlantillas,
     // loop_027
     obtenerCuentas, guardarCuentas, anotarCambioDeCuenta,
+    // loop_031
+    C, AL, catalogosAlta: CATALOGOS_ALTA, listarDefiniciones, listarEquipos, obtenerCobertura, describirCoberturaLista, registrarAlta, aceptarLista, contratarPlan, simularCobertura,
   };
   ctx.lista = VISTAS.lista.crear(ctx);
   ctx.anotar = VISTAS.anotar.crear(ctx);
@@ -1188,6 +1264,8 @@
   ctx.equipo = VISTAS.equipo.crear(ctx);
   ctx.tablas = VISTAS.tablas.crear(ctx);
   ctx.ajustes = VISTAS.ajustes.crear(ctx);
+  ctx.alta = VISTAS.alta.crear(ctx);
+  ctx.plan = VISTAS.plan.crear(ctx);
 
   // ---------- Contexto, persona y aviso de maqueta ----------
   function pintarContexto() {
@@ -1216,11 +1294,16 @@
   }
 
   // Lista solo para mirar (decisión 4; D-9): aviso fijo arriba en todas las pantallas, con «Pedir el acceso».
+  // loop_031 (§6.3): la misma región dice «solo lectura» cuando la causa es la cobertura
   function pintarSoloMirar() {
     const acceso = obtenerAcceso();
+    const porCobertura = acceso.causa === Q.CAUSA_COBERTURA;
     document.documentElement.dataset.soloMirar = acceso.soloMirar ? 'true' : 'false';
-    $('aviso-solo-mirar').replaceChildren(...(acceso.soloMirar ? ctx.equipo.crearAvisoSoloMirar(acceso).filter(Boolean) : []));
+    const contenido = porCobertura ? ctx.plan.crearAvisoSoloLectura(acceso) : ctx.equipo.crearAvisoSoloMirar(acceso);
+    $('aviso-solo-mirar').replaceChildren(...(acceso.soloMirar ? contenido.filter(Boolean) : []));
+    $('aviso-solo-mirar').setAttribute('aria-label', porCobertura ? 'Lista en solo lectura' : 'Lista solo para mirar');
     $('aviso-solo-mirar').hidden = !acceso.soloMirar;
+    ctx.plan.pintarLineaCobertura();
   }
 
   function pintarAvisoGuardado() {
@@ -1240,6 +1323,7 @@
     anotar: () => ctx.anotar.refrescar(),
     lista: () => ctx.lista.pintar(), calendario: () => ctx.calendario.pintar(), materiales: () => ctx.materiales.pintar(),
     medicion: () => ctx.medicion.pintar(), equipo: () => ctx.equipo.pintar(), ajustes: () => ctx.ajustes.pintar(), cuenta: () => ctx.cuenta.pintar(),
+    alta: () => ctx.alta.pintar(),
   });
   const pintarPantallaActual = () => { if (Object.hasOwn(PINTORES, vista.pantalla)) PINTORES[vista.pantalla](); };
 
@@ -1262,7 +1346,10 @@
     document.documentElement.dataset.pantalla = destino;
     pintarPantallaActual();
     if (enfocar) $(`titulo-${destino}`).focus();
-    if (sinPermiso) I.mostrarAvisoBreve('Esta lista está solo para mirar: no se puede anotar a nadie hasta que alguien la reciba.');
+    if (sinPermiso) {
+      I.mostrarAvisoBreve(obtenerAcceso().causa === Q.CAUSA_COBERTURA ? 'Esta lista está en solo lectura: no se puede anotar a nadie hasta que vuelva a tener cobertura.'
+        : 'Esta lista está solo para mirar: no se puede anotar a nadie hasta que alguien la reciba.');
+    }
   }
 
   function guardarYRepintar() {
@@ -1295,7 +1382,7 @@
   }
 
   function cambiarDeLista(id, origen) {
-    if (!D.LISTAS.some((l) => l.id === id) || id === registro.listaActiva) return;
+    if (!obtenerDefinicionLista(id) || id === registro.listaActiva) return;
     if (hayPacienteAMedias()) {
       pedirConfirmacion({
         titulo: '¿Cambiar de lista?',
@@ -1320,13 +1407,63 @@
       hojaPacienteId: null, hojaModo: null, hojaError: null, propuesta: null, tareaAbierta: null, diaElegido: aTexto(HOY) });
     nodos.busqueda.value = '';
     if (vista.pantalla === 'materiales' || vista.pantalla === 'anotar') vista.pantalla = 'lista';
+    // loop_031 (§5.3): una lista creada sin postgradista se abre con el otro papel, y se dice
+    const papelCambiado = !obtenerPersonasLista()[registro.papel];
+    if (papelCambiado) registro.papel = OTRO_PAPEL[registro.papel];
     guardarRegistro();
     ctx.anotar.reiniciar();
     ctx.tablas.reiniciar(); // «Gestionar como el hospital» se apaga al cambiar de lista
+    ctx.plan.olvidarSimulacion();
     repintarTodo();
     cambiarHash(vista.pantalla);
     irAPantalla(vista.pantalla, false);
-    I.mostrarAvisoBreve(`Abrió la ${obtenerDefinicionLista().nombre.charAt(0).toLowerCase()}${obtenerDefinicionLista().nombre.slice(1)}, ${obtenerHospital().nombre}.${hojaDescartada ? ' Se descartaron los cambios sin guardar de la hoja de materiales.' : ''}`);
+    I.mostrarAvisoBreve(`Abrió la ${obtenerDefinicionLista().nombre.charAt(0).toLowerCase()}${obtenerDefinicionLista().nombre.slice(1)}, ${obtenerHospital().nombre}.${hojaDescartada ? ' Se descartaron los cambios sin guardar de la hoja de materiales.' : ''}${papelCambiado ? ` La ve como ${obtenerPersona().nombre}: esta lista todavía no tiene ${D.PERSONAS[OTRO_PAPEL[registro.papel]].papelVisible.toLowerCase()}.` : ''}`);
+  }
+
+  // ---------- loop_031: alta, aceptar la lista, contratar el plan y simular (§5.4, punto 6) ----------
+  // Cada una llama a la función pura, asigna el resultado al registro, guarda y repinta.
+  function registrarAlta(datos) {
+    const r = AL.registrarAlta({ catalogos: CATALOGOS_ALTA, cuentas: registro.cuentas, listasCreadas: registro.listasCreadas, pruebas: registro.pruebas,
+      planes: registro.planes, cambiosAjustes: registro.cambiosAjustes, sesiones: registro.sesiones, equipos: listarEquipos() }, datos, HOY, new Date(), AJ, D.REGLAS_PLAN);
+    Object.assign(registro, { listasCreadas: r.listasCreadas, pruebas: r.pruebas, cambiosAjustes: r.cambiosAjustes, sesiones: r.sesiones });
+    registro.listas[r.listaId] = r.lista;
+    guardarCuentas(r.cuentas);
+    registro.papel = r.papel;
+    abrirLista(r.listaId);
+    cambiarHash('lista');
+    irAPantalla('lista', true);
+    I.mostrarAvisoBreve(`Se creó su cuenta y la ${r.listasCreadas.at(-1).nombre.charAt(0).toLowerCase()}${r.listasCreadas.at(-1).nombre.slice(1)}, ${obtenerHospital().nombre}.`);
+  }
+
+  function aceptarLista(datos) {
+    const r = AL.aceptarLista({ catalogos: CATALOGOS_ALTA, cuentas: registro.cuentas, listasCreadas: registro.listasCreadas, listas: registro.listas },
+      registro.listaActiva, datos, HOY, new Date(), D.REGLAS_PLAN);
+    registro.listasCreadas = r.listasCreadas;
+    registro.listas[registro.listaActiva] = r.lista;
+    guardarCuentas(r.cuentas);
+    repintarTodo();
+    cambiarHash('lista');
+    irAPantalla('lista', true);
+    I.mostrarAvisoBreve('Aceptó la lista: queda a su cargo.');
+  }
+
+  function contratarPlan() {
+    registro.planes = C.contratarPlan(registro.planes, obtenerPersona().cuentaId, HOY);
+    guardarRegistro();
+    repintarTodo();
+    // Q4-8: si la lista abierta sigue bloqueada por otra causa (su equipo, D-9), el aviso no promete que ya se puede cambiar
+    I.mostrarAvisoBreve(obtenerAcceso().soloMirar
+      ? 'Su plan quedó vigente. Esta lista sigue solo para mirar por otra causa: lo explica el aviso de arriba.'
+      : 'Su plan quedó vigente: sus listas vuelven a cambiar datos.');
+  }
+
+  function simularCobertura(clave) {
+    const def = obtenerDefinicionLista();
+    const r = C.aplicarSimulacion(clave, registro.pruebas, registro.planes, def.titularId, def.id, HOY, D.REGLAS_PLAN, D.SIMULACIONES);
+    Object.assign(registro, { pruebas: r.pruebas, planes: r.planes });
+    guardarRegistro();
+    repintarTodo();
+    I.mostrarAvisoBreve(`Simulación: ${D.SIMULACIONES[clave].rotulo(D.REGLAS_PLAN)}. ${describirCoberturaLista(def.id).titulo}.`);
   }
 
   // ---------- Confirmación (lo que no se deshace) ----------
@@ -1374,7 +1511,11 @@
         ctx.cuenta.reiniciar();
         ctx.ajustes.reiniciar();
         ctx.tablas.reiniciar();
+        ctx.alta.reiniciar();
+        ctx.plan.reiniciar();
+        if (vista.pantalla === 'alta') vista.pantalla = 'lista';
         repintarTodo();
+        cambiarHash(vista.pantalla);
         irAPantalla(vista.pantalla, false);
         pintarAvisoGuardado();
         I.mostrarAvisoBreve(`La maqueta volvió a los datos inventados del inicio.${viejaRespaldada ? ' El guardado anterior sigue respaldado en este navegador.' : ''}`);
@@ -1385,7 +1526,19 @@
 
   function cambiarPapel(papel) {
     if (!esPapelValido(papel) || papel === registro.papel) return;
+    // loop_031 (§5.3): una lista creada sin postgradista no se ve como postgradista
+    if (!obtenerPersonasLista()[papel]) {
+      I.mostrarAvisoBreve(`Esta lista todavía no tiene ${D.PERSONAS[papel].papelVisible.toLowerCase()}: invítelo en «Equipo» para verla como él.`);
+      return;
+    }
     registro.papel = papel;
+    ctx.alta.reiniciar();
+    ctx.plan.olvidarSimulacion();
+    if (vista.pantalla === 'alta') {
+      vista.pantalla = 'lista';
+      cambiarHash('lista');
+      irAPantalla('lista', false);
+    }
     guardarRegistro();
     pintarPersona();
     if (vista.fichaModo && vista.fichaModo !== 'chequeo') vista.fichaModo = null;
@@ -1563,6 +1716,7 @@
       if (boton) cambiarPapel(boton.dataset.papel);
     });
     $('boton-reiniciar').addEventListener('click', reiniciarMaqueta);
+    $('boton-crear-cuenta').addEventListener('click', () => ctx.alta.abrir('alta')); // loop_031
     $('boton-confirmar-no').addEventListener('click', () => confirmacion.cerrar(false));
     $('boton-confirmar-si').addEventListener('click', () => confirmacion.cerrar(true));
     nodos.fondoConfirmar.addEventListener('click', () => confirmacion.cerrar(false));
@@ -1605,11 +1759,14 @@
   function aplicarEstadoInicial() {
     const parametros = new URLSearchParams(globalThis.location.search);
     const lista = parametros.get('lista');
-    if (lista && lista !== registro.listaActiva && D.LISTAS.some((l) => l.id === lista)) {
+    if (lista && lista !== registro.listaActiva && listarDefiniciones().some((l) => l.id === lista)) {
       registro.listaActiva = lista;
       guardarRegistro(); // el atajo queda guardado, como «Cambiar de lista» (H7 de la revisión)
       repintarTodo();
     }
+    // loop_031: ?simular=pruebaDia14|pruebaVencida|pagoFallidoGracia|soloLectura (como el botón «Simular»; queda guardado)
+    const simulacion = parametros.get('simular');
+    if (simulacion && Object.hasOwn(D.SIMULACIONES, simulacion) && !obtenerHospital().adoptoQuiro) simularCobertura(simulacion);
     const filtro = parametros.get('filtro');
     if (filtro && Object.hasOwn(VISTAS.lista.ETIQUETA_FILTRO, filtro)) vista.filtro = filtro;
     const buscar = parametros.get('buscar');
@@ -1697,6 +1854,8 @@
   ctx.equipo.conectarEventos();
   ctx.ajustes.conectarEventos();
   ctx.tablas.conectarEventos();
+  ctx.alta.conectarEventos();
+  ctx.plan.conectarEventos();
   conectarEventosGenerales();
   aplicarEstadoInicial();
   restablecerDesplazamientoInicial();

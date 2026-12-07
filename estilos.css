@@ -1689,13 +1689,64 @@ main:focus-visible { box-shadow: none; }
   border-bottom: 2px solid var(--borde-informativo);
   font-size: var(--texto-secundario);
 }
-.aviso-solo-mirar-texto { flex: 1 1 320px; display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); }
+/* Paso 3b de loop_031 (Q4-2): el texto del aviso con el tope de lectura (regla 5), como la línea de cobertura */
+.aviso-solo-mirar-texto { flex: 1 1 320px; min-width: 0; max-width: var(--ancho-lectura); display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-xs); }
 .aviso-solo-mirar-texto:focus-visible { box-shadow: var(--foco); }
 /* Lo que la pantalla del calendario y la lista ofrecen para escribir no se ve mientras la lista esté solo para
    mirar (sus permisos ya están en falso; esto cubre los botones que el calendario no ata a un permiso). */
 [data-solo-mirar="true"] :is(.boton-anotar, .nav-item[data-pantalla="anotar"], #boton-agregar-tentativa, #boton-quitar-tentativa) { display: none; }
 [data-solo-mirar="true"] .mes-estado .nota--accion,
 [data-solo-mirar="true"] .detalle-dia .acciones-bloque + .nota { display: none; }
+
+/* ---------- loop_031 (DISENO_ALTA_Y_PLAN.md §4.5, §11): cobertura de la lista, alta y simulador ---------- */
+/* Línea de cobertura bajo el hospital: neutro (hospital, plan), informativo (prueba) o ámbar (gracia, prueba por vencer).
+   Nunca solo color: lleva su ícono y su frase. */
+.cobertura-actual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm-md);
+  padding: var(--space-xs) var(--relleno-pagina);
+  font-size: var(--texto-secundario);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+}
+.cobertura-actual[data-estilo="info"] { background: var(--primary-tint); color: var(--primary-dark); border-bottom-color: var(--borde-informativo); }
+.cobertura-actual[data-estilo="caduca"] { background: var(--status-expiring-bg); color: var(--status-expiring-text); border-bottom-color: var(--status-expiring-borde); }
+.cobertura-texto { flex: 1 1 320px; min-width: 0; max-width: var(--ancho-lectura); overflow-wrap: anywhere; }
+.cobertura-acciones { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.cobertura-acciones .nota { color: inherit; }
+/* Simulador: segundo renglón del aviso de maqueta, a todo el ancho (R2: los cuatro controles no se apretujan) */
+.panel-simular { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm-md); }
+.panel-simular .nota { color: var(--texto-cromo); max-width: var(--ancho-lectura); }
+.panel-simular .segmentado { flex-wrap: wrap; }
+.selector-lista-cobertura { font-size: var(--texto-minimo); color: var(--texto-cromo-secundario); }
+/* Paso 1 del alta: dos botones-tarjeta iguales, ninguno principal (D-031-4) */
+.grupo-papel, .grupo-confirmar, .grupo-titular { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-sm-md); }
+.pregunta-papel { padding: 0; font-size: var(--texto-subtitulo); font-weight: 700; color: var(--foreground); }
+.tarjeta-papel {
+  display: grid;
+  gap: var(--space-xs);
+  align-content: start;
+  min-height: var(--alto-control);
+  padding: var(--space-md);
+  text-align: left;
+  font: inherit;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: background-color var(--duracion-color) ease-out, border-color var(--duracion-color) ease-out;
+}
+.tarjeta-papel:hover { background: var(--primary-tint); border-color: var(--borde-informativo); }
+.tarjeta-papel:focus-visible { box-shadow: var(--foco); }
+.tarjeta-papel[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+.tarjeta-papel-titulo { font-size: var(--texto-normal); font-weight: 700; color: var(--primary-dark); overflow-wrap: anywhere; }
+.tarjeta-papel-linea { font-size: var(--texto-secundario); color: var(--foreground-muted); overflow-wrap: anywhere; }
+.estado-confirmado { display: flex; align-items: center; gap: var(--space-xs-sm); font-size: var(--texto-secundario); font-weight: 700; color: var(--status-ready-text); }
+.estado-confirmado:focus-visible { box-shadow: var(--foco); }
 
 /* ---------- Avisos del equipo en la lista y en «Equipo»: informan y no se cierran (se atienden) ---------- */
 .aviso-equipo { padding-top: var(--space-xs); padding-bottom: var(--space-xs); }

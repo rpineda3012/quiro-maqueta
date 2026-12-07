@@ -198,7 +198,8 @@
           items: sinDesenlace.map((p) => ({ id: p.id, abrir: 'data-abrir-ficha', texto: `${p.nombre} · fecha del ${ctx.describirFecha(p.quirofano.fecha)}` })) } : null,
         tareas,
         equipo: ctx.equipo.crearAvisosLista(),
-        recordatorio: recordatorio.mostrar ? recordatorio : null,
+        // loop_031 (§6.2): el recordatorio no aplica a una lista congelada por su cobertura
+        recordatorio: recordatorio.mostrar && ctx.obtenerQuien().causaSoloMirar !== ctx.Q.CAUSA_COBERTURA ? recordatorio : null,
       };
     }
 

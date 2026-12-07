@@ -34,7 +34,7 @@
     function describirNotaPermisos(permisos) {
       if (permisos.editarHospital) return null;
       const quien = ctx.obtenerQuien();
-      if (quien.soloMirar) return 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
+      if (quien.soloMirar) return quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
       if (quien.hospitalAdopto) {
         return deTablas.puedeGestionar() ? 'Las cambia quien administra QUIRO por el hospital (en la maqueta: «Gestionar como el hospital»).'
           : 'Las cambia quien administra QUIRO por el hospital.';

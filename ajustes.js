@@ -114,7 +114,8 @@
     if (definicion.cambiaEn === 'equipo') {
       return { nivel: null, motivo: 'Se cambia en «Equipo»: solo el tratante titular, con registro y aviso al equipo.' };
     }
-    if (quien.soloMirar) return { nivel: null, motivo: 'La lista está solo para mirar: nadie cambia sus ajustes hasta que alguien la reciba.' };
+    // loop_031 (§6.4): con la lista en solo lectura por cobertura, el motivo lo pone quien llama
+    if (quien.soloMirar) return { nivel: null, motivo: quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus ajustes hasta que alguien la reciba.' };
     const niveles = definicion.niveles || [];
     const noPorLista = Boolean(definicion.limite && definicion.limite.porLista === false);
     // Si el hospital no adoptó QUIRO, lo del hospital se cambia en la lista; los límites de seguridad igual mandan (D-56).

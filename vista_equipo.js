@@ -45,6 +45,8 @@
     function armarAvisos(enLista) {
       const quien = ctx.obtenerQuien();
       const avisos = [];
+      // loop_031 (§6.2): con la lista en solo lectura por cobertura no hay avisos que atender (la salida es el plan)
+      if (quien.causaSoloMirar === Q.CAUSA_COBERTURA) return avisos;
       const lista = ctx.registro;
       if (quien.miembro) {
         const rotacion = Q.calcularAvisoRotacion(quien.miembro, HOY, ctx.AJ);
@@ -159,7 +161,7 @@
     function crearSeccionRelevo(quien) {
       const puede = Q.puedeCompartirAcceso(quien);
       const hijos = [crearElemento('p', { clase: 'texto-bloque', texto: quien.soloMirar
-        ? 'Mientras la lista está solo para mirar, el acceso lo comparte solo el tratante titular; los demás lo piden con «Pedir el acceso». El relevo no se puede saltar.'
+        ? quien.motivoSoloMirar || 'Mientras la lista está solo para mirar, el acceso lo comparte solo el tratante titular; los demás lo piden con «Pedir el acceso». El relevo no se puede saltar.'
         : 'Cuando alguien termina su rotación, comparte el acceso de la lista con quien llega, en un paso. Lo hace el tratante titular o quien sale. El relevo no se puede saltar.' })];
       if (estado.form === 'relevo' && puede) hijos.push(crearFormRelevo(quien));
       else if (puede) hijos.push(crearElemento('div', { clase: 'acciones-bloque' }, [boton('key-round', 'Compartir el acceso con quien llega', { 'data-abrir-relevo': quien.esTitular ? 'titular' : 'propio' }, 'boton--principal')]));
@@ -284,7 +286,7 @@
           estado.form === 'invitar' ? crearFormInvitar() : null,
           estado.form !== 'invitar' && administra ? crearElemento('div', { clase: 'acciones-bloque' }, [boton('mail-plus', 'Invitar a alguien', { id: 'equipo-invitar' })]) : null,
           !administra ? crearElemento('p', { clase: 'nota', texto: quien.soloMirar
-            ? 'Mientras la lista está solo para mirar no se invita ni se da de baja: primero alguien tiene que recibirla.'
+            ? quien.motivoSoloMirar || 'Mientras la lista está solo para mirar no se invita ni se da de baja: primero alguien tiene que recibirla.'
             : `Invita y da de baja el tratante titular (${nombreTitular()}) o quien lleva la lista.` }) : null,
         ], { tema: 'equipo', nombre: 'equipo de la lista' }),
         crearSeccion('equipo-bajas-titulo', `Bajas y rotaciones terminadas (${otros.length})`, [
@@ -296,8 +298,10 @@
     }
 
     function crearFormInvitar() {
+      // Paso 5c de loop_031 (D5b-2): una cuenta nueva pasa el dígito verificador (P-5), así que la pista ya no ofrece «una nueva,
+      // inventada». Ofrece la última de P-6 (2424242424, la de la tarea 16): las otras crean las cuentas de las tareas 25 a 27
       const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' }, ancho: 'largo', enCompacto: 'entero',
-        pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta en QUIRO, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva, inventada.` });
+        pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva válida (${D.CEDULAS_VALIDAS_PARA_PROBAR.at(-1)}).` });
       // Reconocer antes que recordar: al escribir una cédula con cuenta, se ve de quién es (y no se escribe otra vez).
       // Paso 3b (H3-2): el aviso va dentro del campo «Cédula», justo debajo de lo que lo causó.
       campoCedula.append(crearElemento('div', { id: 'invitar-cuenta-zona', 'aria-live': 'polite' }));

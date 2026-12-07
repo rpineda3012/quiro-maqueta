@@ -22,16 +22,20 @@
   const Q = enNode ? require('./equipo.js') : raiz.QuiroEquipo;
   const T = enNode ? require('./tablas_referencia.js') : raiz.QuiroTablas;
   const P = enNode ? require('./plantillas_hospital.js') : raiz.QuiroPlantillas;
-  if (!R || !M || !A || !Q || !T || !P) throw new Error('guardado.js necesita reglas.js, materiales.js, ajustes.js, equipo.js, tablas_referencia.js y plantillas_hospital.js cargados antes');
+  const C = enNode ? require('./cobertura.js') : raiz.QuiroCobertura;
+  if (!R || !M || !A || !Q || !T || !P || !C) throw new Error('guardado.js necesita reglas.js, materiales.js, ajustes.js, equipo.js, tablas_referencia.js, plantillas_hospital.js y cobertura.js cargados antes');
 
-  // VERSION es la que valida esRegistroValido (la 5): la capa 6 va encima, con VERSION_ACTUAL.
+  // VERSION es la que valida esRegistroValido (la 5): la capa 6 va encima, con VERSION_6; loop_031: la capa 7, encima de
+  // la 6 sin cambiar su regla (listas creadas, pruebas y planes), con VERSION_ACTUAL.
   const VERSION = 5;
   const VERSION_ANTERIOR = 4;
-  const VERSION_ACTUAL = 6;
+  const VERSION_6 = 6;
+  const VERSION_ACTUAL = 7;
   const CLAVE = 'quiro-maqueta-registro';
   const CLAVE_RESPALDO_V4 = 'quiro-maqueta-registro-v4';
   const CLAVE_RESPALDO_V5 = 'quiro-maqueta-registro-v5';
-  // H-QA4-5: el último texto descartado que no quedó respaldado como 4 o 5 (ilegible, 6 inválida, otra versión).
+  const CLAVE_RESPALDO_V6 = 'quiro-maqueta-registro-v6';
+  // H-QA4-5: el último texto descartado que no quedó respaldado como 4, 5 o 6 (ilegible, 7 inválida, otra versión).
   const CLAVE_RESPALDO_DESCARTADO = 'quiro-maqueta-registro-descartado';
   // Los guardados de la 4 y la 5 tenían estas listas; la 6 suma las del catálogo que falten (hoy l3).
   const LISTAS_HASTA_LA_VERSION_5 = Object.freeze(['l1', 'l2']);
@@ -255,6 +259,9 @@
     // loop_025: los de la capa 6
     V6_INVALIDA: 'la versión 6 no pasa la validación',
     V5_NO_MIGRABLE: 'la versión 5 no se pudo migrar',
+    // loop_031: los de la capa 7
+    V7_INVALIDA: 'la versión 7 no pasa la validación',
+    V6_NO_MIGRABLE: 'la versión 6 no se pudo migrar',
   });
   const resultado = (registro, migrado, descartado, respaldoV4, motivo = null) => ({ registro, migrado, descartado, respaldoV4, motivo });
   const descartar = (motivo, respaldoV4 = null) => resultado(null, false, true, respaldoV4, motivo);
@@ -318,6 +325,12 @@
 
   function esRegistroV6Valido(g, catalogos) {
     exigirCatalogosV6(catalogos);
+    return esCapa6Valida(g, catalogos, VERSION_6, catalogos.LISTAS);
+  }
+
+  // loop_031 (§7): la regla de la 6, con la versión y las definiciones de listas como parámetros (sin cambiarla): la 7 la
+  // usa con las listas del catálogo más las creadas.
+  function esCapa6Valida(g, catalogos, version, definiciones) {
     if (!esObjetoPlano(g) || tieneClavesPeligrosas(g) || !sonTablasHospitalValidas(g.tablasHospital, catalogos)) return false;
     const hospitales = Object.keys(catalogos.HOSPITALES);
     if (!hospitales.every((h) => T.sonCirugiasDelHospitalValidas(g.tablasHospital[h].cirugias, catalogos.ESPECIALIDADES))) return false;
@@ -327,7 +340,7 @@
     if (!Q.esCuentasRegistradasValidas(g.cuentas, catalogos.CUENTAS)) return false;
     // Un miembro, un pedido de acceso o una sesión con una cuenta creada al invitar vale: se valida contra la unión.
     const conCuentas = Object.assign({}, catalogos, { CUENTAS: Q.unirCuentas(catalogos.CUENTAS, g.cuentas) });
-    return esRaizValida(g, VERSION_ACTUAL, conCuentas, catalogos.LISTAS, (lista, definicion) => esListaV5Valida(lista, definicion, g.tablasHospital, conCuentas)
+    return esRaizValida(g, version, conCuentas, definiciones, (lista, definicion) => esListaV5Valida(lista, definicion, g.tablasHospital, conCuentas)
       && lista.pacientes.every((p) => sonDatosContactoValidos(p) && sonDatosLadoValidos(p)));
   }
 
@@ -400,7 +413,7 @@
       ['cirugias', 'materiales'].forEach((tipo) => sumarSemillaNueva(tablas, tipo, base.tablasHospital[h], listas, { hospitalId: h, firma })); // 3.
       migrarPlantillasDe(copia, h, base, firma); // 4 a 6.
     });
-    copia.version = VERSION_ACTUAL; // 7.
+    copia.version = VERSION_6; // 7.
     return copia;
   }
 
@@ -422,7 +435,7 @@
   function interpretarV6(leido, texto, semilla, catalogos, crearBase) {
     if (!esObjetoPlano(leido)) return descartar6(MOTIVOS.FORMA_AJENA);
     const desde = Number.isInteger(leido.version) ? leido.version : null;
-    if (leido.version === VERSION_ACTUAL) {
+    if (leido.version === VERSION_6) {
       return esRegistroV6Valido(leido, catalogos) ? resultado6(leido, { desde }) : descartar6(MOTIVOS.V6_INVALIDA, { desde });
     }
     if (leido.version === VERSION) {
@@ -450,11 +463,100 @@
   // leído (§5.9); sí lanza si faltan la semilla, los catálogos o crearBase (función que arma la base; se llama solo si hay
   // que migrar). Lo leído de la 4 o la 5 devuelve su texto en su respaldo también si se descarta: app.js lo guarda y no lo
   // pisa; lo demás descartado vuelve en respaldoDescartado.
-  function abrirGuardado(texto, semilla, catalogos, crearBase) {
+  // loop_031: la capa 6 conserva su función (abrirHastaV6) y su regla; abrirGuardado (capa 7) la usa por debajo.
+  function abrirHastaV6(texto, semilla, catalogos, crearBase) {
     if (!semilla) throw new Error('Falta la semilla de las tablas de referencia');
     exigirCatalogosV6(catalogos);
     if (typeof crearBase !== 'function') throw new Error('Falta crearBase: la función que arma un registro nuevo de la versión 5');
     return sumarRespaldoDescartado(interpretarTexto(texto, semilla, catalogos, crearBase), texto);
+  }
+
+  // ---------- Versión 7 (loop_031, DISENO_ALTA_Y_PLAN.md §7): listas creadas en el alta, pruebas y planes ----------
+  const esIdListaCreada = (id) => typeof id === 'string' && /^n\d+$/.test(id);
+  const esFechaTexto = (v) => typeof v === 'string' && Boolean(R.leerFechaTexto(v));
+
+  function sonListasCreadasValidas(creadas, catalogos, cuentas) {
+    if (!Array.isArray(creadas)) return false;
+    const ids = creadas.map((l) => (esObjetoPlano(l) ? l.id : null));
+    if (new Set(ids).size !== ids.length) return false;
+    return creadas.every((l) => esObjetoPlano(l) && esIdListaCreada(l.id) && !catalogos.LISTAS.some((d) => d.id === l.id)
+      && esTextoNoVacio(l.nombre) && typeof l.hospitalId === 'string' && Object.hasOwn(catalogos.HOSPITALES, l.hospitalId)
+      && typeof l.especialidadId === 'string' && Object.hasOwn(catalogos.ESPECIALIDADES, l.especialidadId)
+      && typeof l.titularId === 'string' && Object.hasOwn(cuentas, l.titularId) && typeof l.creadaPor === 'string' && Object.hasOwn(cuentas, l.creadaPor)
+      && esFechaTexto(l.creadaEl) && (l.titularAceptoEl === null || esFechaTexto(l.titularAceptoEl)));
+  }
+
+  function esRegistroV7Valido(g, catalogos) {
+    exigirCatalogosV6(catalogos);
+    if (!esObjetoPlano(g) || g.version !== VERSION_ACTUAL || tieneClavesPeligrosas(g)) return false;
+    if (!Q.esCuentasRegistradasValidas(g.cuentas, catalogos.CUENTAS)) return false;
+    const cuentas = Q.unirCuentas(catalogos.CUENTAS, g.cuentas);
+    if (!sonListasCreadasValidas(g.listasCreadas, catalogos, cuentas)) return false;
+    const definiciones = [...catalogos.LISTAS, ...g.listasCreadas];
+    const ids = definiciones.map((l) => l.id);
+    if (!esObjetoPlano(g.listas) || !Object.keys(g.listas).every((id) => ids.includes(id))) return false;
+    if (!C.esPruebasValidas(g.pruebas, cuentas, ids) || !C.esPlanesValidos(g.planes, cuentas)) return false;
+    return esCapa6Valida(g, catalogos, VERSION_ACTUAL, definiciones);
+  }
+
+  // coberturaInicial = { pruebas, planes } (la arma app.js con los datos inventados y hoy). Nada se borra.
+  function migrarDe6a7(g, coberturaInicial, catalogos) {
+    exigirCatalogosV6(catalogos);
+    if (!esObjetoPlano(g) || g.version !== VERSION_6) throw new Error('Solo se migra a la versión 7 un guardado de la versión 6');
+    if (!esObjetoPlano(coberturaInicial)) throw new Error('Falta la cobertura inicial: pruebas y planes');
+    const copia = copiarProfundo(g);
+    copia.listasCreadas = [];
+    copia.pruebas = copiarProfundo(coberturaInicial.pruebas || {});
+    copia.planes = copiarProfundo(coberturaInicial.planes || {});
+    copia.version = VERSION_ACTUAL;
+    return copia;
+  }
+
+  const resultado7 = (r, extra) => Object.assign({ respaldoV6: null }, r, extra);
+
+  function pasarA7(r6, texto, catalogos, crearCobertura) {
+    const respaldoV6 = r6.desde === VERSION_6 ? texto : null;
+    if (r6.descartado) {
+      // Una 6 que no se abre se respalda en su clave y no se pisa (como la 4 y la 5): no va a respaldoDescartado
+      return resultado7(r6, respaldoV6 ? { respaldoV6, respaldoDescartado: null } : {});
+    }
+    if (r6.registro === null) return resultado7(r6);
+    let migrado = null;
+    try {
+      migrado = migrarDe6a7(r6.registro, crearCobertura(), catalogos);
+    } catch (error) {
+      return resultado7(descartar6(MOTIVOS.V6_NO_MIGRABLE, { desde: r6.desde, respaldoV4: r6.respaldoV4, respaldoV5: r6.respaldoV5 }), { respaldoV6 });
+    }
+    if (!esRegistroV7Valido(migrado, catalogos)) {
+      return resultado7(descartar6(MOTIVOS.V6_NO_MIGRABLE, { desde: r6.desde, respaldoV4: r6.respaldoV4, respaldoV5: r6.respaldoV5 }), { respaldoV6 });
+    }
+    return resultado7(r6, { registro: migrado, migrado: true, respaldoV6 });
+  }
+
+  function leerVersion(texto) {
+    try {
+      const leido = JSON.parse(texto);
+      return esObjetoPlano(leido) ? { leido, version: leido.version } : { leido, version: null };
+    } catch (error) {
+      return { leido: null, version: null };
+    }
+  }
+
+  // → { registro, migrado, descartado, respaldoV4, respaldoV5, respaldoV6, respaldoDescartado, motivo, desde }. Nunca lanza
+  // por lo leído; sí lanza si faltan la semilla, los catálogos, crearBase o crearCobertura (se llama solo si hay que migrar).
+  function abrirGuardado(texto, semilla, catalogos, crearBase, crearCobertura) {
+    if (!semilla) throw new Error('Falta la semilla de las tablas de referencia');
+    exigirCatalogosV6(catalogos);
+    if (typeof crearBase !== 'function') throw new Error('Falta crearBase: la función que arma un registro nuevo de la versión 5');
+    if (typeof crearCobertura !== 'function') throw new Error('Falta crearCobertura: la función que arma las pruebas y los planes iniciales');
+    const { leido, version } = typeof texto === 'string' && texto !== '' ? leerVersion(texto) : { leido: null, version: null };
+    if (version !== VERSION_ACTUAL) return pasarA7(abrirHastaV6(texto, semilla, catalogos, crearBase), texto, catalogos, crearCobertura);
+    const extra = { desde: VERSION_ACTUAL, respaldoDescartado: texto };
+    try {
+      return esRegistroV7Valido(leido, catalogos) ? resultado7(resultado6(leido, { desde: VERSION_ACTUAL })) : resultado7(descartar6(MOTIVOS.V7_INVALIDA, extra));
+    } catch (error) {
+      return resultado7(descartar6(`${MOTIVOS.ERROR}: ${error && error.name ? error.name : 'Error'}`, extra));
+    }
   }
 
   function interpretarTexto(texto, semilla, catalogos, crearBase) {
@@ -479,10 +581,12 @@
   const api = Object.freeze({
     VERSION,
     VERSION_ANTERIOR,
+    VERSION_6,
     VERSION_ACTUAL,
     CLAVE,
     CLAVE_RESPALDO_V4,
     CLAVE_RESPALDO_V5,
+    CLAVE_RESPALDO_V6,
     CLAVE_RESPALDO_DESCARTADO,
     LISTAS_HASTA_LA_VERSION_5,
     ESPECIALIDAD_DE_LA_VERSION_5,
@@ -493,6 +597,9 @@
     leerGuardado,
     esRegistroV6Valido,
     migrarDe5a6,
+    abrirHastaV6,
+    esRegistroV7Valido,
+    migrarDe6a7,
     abrirGuardado,
   });
 

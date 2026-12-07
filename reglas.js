@@ -81,6 +81,40 @@
     return null;
   }
 
+  // loop_031 (DISENO_ALTA_Y_PLAN.md §3.4; D-031-2): la cédula ecuatoriana de una persona, con su dígito verificador
+  // (módulo 10). Solo para la cédula que CREA una cuenta: la del paciente y las ya guardadas siguen con validarCedula.
+  const PROVINCIA_MINIMA = 1;
+  const PROVINCIA_MAXIMA = 24;
+  const PROVINCIA_EXTERIOR = 30;
+  const TERCER_NUMERO_MAXIMO_PERSONA = 5;
+  const COEFICIENTES_CEDULA = Object.freeze([2, 1, 2, 1, 2, 1, 2, 1, 2]);
+  const BASE_MODULO = 10;
+
+  function calcularVerificadorCedula(primeros) {
+    const suma = COEFICIENTES_CEDULA.reduce((total, coeficiente, i) => {
+      const producto = Number(primeros[i]) * coeficiente;
+      return total + (producto > BASE_MODULO - 1 ? producto - (BASE_MODULO - 1) : producto);
+    }, 0);
+    return (BASE_MODULO - (suma % BASE_MODULO)) % BASE_MODULO;
+  }
+
+  function validarCedulaPersona(texto, ajustes) {
+    const forma = validarCedula(texto, ajustes);
+    if (forma) return forma;
+    const limpio = String(texto).trim();
+    const provincia = Number(limpio.slice(0, 2));
+    if (!(provincia >= PROVINCIA_MINIMA && provincia <= PROVINCIA_MAXIMA) && provincia !== PROVINCIA_EXTERIOR) {
+      return `Los dos primeros números de la cédula son la provincia (0${PROVINCIA_MINIMA} a ${PROVINCIA_MAXIMA}, o ${PROVINCIA_EXTERIOR}): revise la cédula.`;
+    }
+    if (Number(limpio[2]) > TERCER_NUMERO_MAXIMO_PERSONA) {
+      return `El tercer número de la cédula de una persona va de 0 a ${TERCER_NUMERO_MAXIMO_PERSONA}: revise la cédula.`;
+    }
+    if (calcularVerificadorCedula(limpio) !== Number(limpio[COEFICIENTES_CEDULA.length])) {
+      return 'La cédula no es válida: el último número no corresponde a los anteriores. Revise que esté bien escrita.';
+    }
+    return null;
+  }
+
   function validarEdad(texto, ajustes) {
     const maxima = exigirAjuste(ajustes, 'edadMaxima');
     const limpio = String(texto || '').trim();
@@ -778,6 +812,7 @@
     formatearFechaConDia,
     normalizarTexto,
     validarCedula,
+    validarCedulaPersona,
     validarCampoPaciente,
     validarPaciente,
     buscarRepetidoPorCedula,
