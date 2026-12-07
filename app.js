@@ -320,6 +320,7 @@
         'Un ajuste es algo que cambia de un hospital o de una lista a otra. Trae un valor por defecto que alguien con permiso puede cambiar.',
         'Cada ajuste dice el valor que rige en esta lista y de dónde sale: de la lista, heredado del hospital o de la especialidad, o de fábrica. Si la lista no tiene valor propio, usa el del nivel de arriba.',
         'Restablecer quita el valor propio y vuelve a heredar; antes de aplicarlo le dice qué valor quedará. Nada se borra: todo queda en «Cambios de ajustes».',
+        'En un hospital que adoptó QUIRO, con «Gestionar como el hospital» se cambian y restablecen los ajustes del hospital: antes de guardar, QUIRO dice a qué listas afecta.',
       ],
     },
     herencia: {
@@ -366,7 +367,7 @@
       titulo: 'Gestionar como el hospital',
       parrafos: () => [
         'Es una ayuda de la maqueta, no de QUIRO: en un hospital que adoptó QUIRO, lo del hospital lo cambia quien lo administra. Este interruptor le deja probar esa vista sin salir de su lista.',
-        `Encendido, edita las tablas del hospital y cada cambio queda firmado por quien administra QUIRO en ${obtenerHospital().nombre}. Las tablas de la lista se miran, no se editan. No se guarda: se apaga al cambiar de lista o de papel.`,
+        `Encendido, edita las tablas del hospital y cambia o restablece los ajustes del hospital; cada cambio queda firmado por quien administra QUIRO en ${obtenerHospital().nombre}. Lo de la lista se mira, no se cambia. No se guarda: se apaga al cambiar de lista o de papel.`,
       ],
     },
     // loop_025 (§12.8): el título y el formato (columnas, ejemplo y «Descargar plantilla») son los de la tabla elegida
@@ -1412,6 +1413,7 @@
     if (papelCambiado) registro.papel = OTRO_PAPEL[registro.papel];
     guardarRegistro();
     ctx.anotar.reiniciar();
+    ctx.ajustes.reiniciar(); // loop_032 Q4-1: un formulario abierto de Ajustes es de la lista que se deja
     ctx.tablas.reiniciar(); // «Gestionar como el hospital» se apaga al cambiar de lista
     ctx.plan.olvidarSimulacion();
     repintarTodo();
@@ -1756,6 +1758,8 @@
   // loop_018: ?lista=l2 (abre la otra lista; queda guardado) · ?abrir=relevo|invitar|modo#equipo · #cuenta
   // · ?ver=cambios|preguntas&ajuste=8.1#ajustes (abre el formulario de ese ajuste, si el papel lo puede cambiar)
   // loop_022: ?ver=tablas&tabla=materiales|cirugias|tiposExamen|motivos|cie&estado=activos|retirados|todos&gestion=1#ajustes
+  // loop_032: ?ver=ajustes|cambios&gestion=1&ajuste=6.1#ajustes (enciende «Gestionar como el hospital» antes de elegir el
+  // segmento y abrir el formulario; tablas fija su estado primero y el segmento elegido pinta después: ?ver=tablas da lo mismo)
   function aplicarEstadoInicial() {
     const parametros = new URLSearchParams(globalThis.location.search);
     const lista = parametros.get('lista');
@@ -1815,10 +1819,10 @@
       if (editar && Object.hasOwn(destinos, editar) && permitido[editar]) ctx.ficha.entrarEnModo(editar, destinos[editar]);
     }
     if (vista.pantalla === 'equipo' && parametros.get('abrir')) ctx.equipo.abrirFormulario(parametros.get('abrir'));
-    if (vista.pantalla === 'ajustes') ctx.ajustes.aplicarAtajo(parametros.get('ver'), parametros.get('ajuste'));
-    if (vista.pantalla === 'ajustes' && parametros.get('ver') === 'tablas') {
+    if (vista.pantalla === 'ajustes' && (parametros.get('ver') === 'tablas' || parametros.get('gestion') === '1')) {
       ctx.tablas.aplicarAtajo({ tabla: parametros.get('tabla'), filtro: parametros.get('estado'), gestion: parametros.get('gestion') === '1' });
     }
+    if (vista.pantalla === 'ajustes') ctx.ajustes.aplicarAtajo(parametros.get('ver'), parametros.get('ajuste'));
     if (parametros.get('menu') === '1' && globalThis.matchMedia('(max-width: 1023px)').matches) abrirMenu();
     const ayuda = parametros.get('ayuda');
     if (ayuda && Object.hasOwn(TEXTOS_AYUDA, ayuda)) {

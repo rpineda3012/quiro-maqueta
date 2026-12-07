@@ -109,6 +109,8 @@
     return 'Lo cambia el equipo de QUIRO.';
   }
 
+  const MOTIVO_ES_DE_LA_LISTA = 'Es de cada lista: lo cambia su tratante titular, con «Gestionar como el hospital» apagado.';
+
   function calcularPermisoCambio(definicion, quien) {
     if (!PAPELES.includes(quien.papel)) throw new Error(`El papel «${quien.papel}» no existe`);
     if (definicion.cambiaEn === 'equipo') {
@@ -117,6 +119,11 @@
     // loop_031 (§6.4): con la lista en solo lectura por cobertura, el motivo lo pone quien llama
     if (quien.soloMirar) return { nivel: null, motivo: quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus ajustes hasta que alguien la reciba.' };
     const niveles = definicion.niveles || [];
+    // loop_032 (§2.1): «Gestionar como el hospital» solo vale en un hospital que adoptó QUIRO y para el titular; si no,
+    // la clave se ignora (defensa en la regla, no solo en la vista). En el Docente sigue D-56 caso 5 (P-1).
+    if (quien.gestionaHospital && quien.hospitalAdopto && quien.esTitular) {
+      return niveles.includes('hospital') ? { nivel: 'hospital', motivo: '' } : { nivel: null, motivo: MOTIVO_ES_DE_LA_LISTA };
+    }
     const noPorLista = Boolean(definicion.limite && definicion.limite.porLista === false);
     // Si el hospital no adoptó QUIRO, lo del hospital se cambia en la lista; los límites de seguridad igual mandan (D-56).
     const enLista = niveles.includes('lista') || (!quien.hospitalAdopto && niveles.includes('hospital') && !noPorLista);
@@ -192,6 +199,18 @@
 
   const agregarCambio = (cambios, entrada) => [...(cambios || []), entrada];
 
+  // loop_032 Q4-4: guardar el valor que ya regía por herencia se acepta (solo se rechaza el valor propio del mismo nivel),
+  // así que un «cambio» aplicado con antes = después era heredado; el registro lo dice para que no parezca un error.
+  const PROPIO_DE_NIVEL = crearMapa({ persona: 'propio de la persona', lista: 'propio de la lista', hospital: 'propio del hospital', especialidad: 'propio de la especialidad' });
+
+  function describirAntesDespues(definicion, entrada) {
+    const antes = formatearValor(definicion, entrada.valorAnterior);
+    const despues = formatearValor(definicion, entrada.valorNuevo);
+    const fijaLoHeredado = entrada.tipo === 'cambio' && entrada.resultado === 'aplicado'
+      && JSON.stringify(entrada.valorAnterior) === JSON.stringify(entrada.valorNuevo) && esClave(PROPIO_DE_NIVEL, entrada.nivel);
+    return fijaLoHeredado ? `${antes} (heredado) → ${despues} (${PROPIO_DE_NIVEL[entrada.nivel]})` : `${antes} → ${despues}`;
+  }
+
   // Una entrada leída del guardado solo vale si cada clave es propia de su catálogo (como H2 de loop_016 y loop_017).
   function esCambioValido(entrada, catalogo) {
     if (!entrada || typeof entrada !== 'object' || Array.isArray(entrada)) return false;
@@ -229,6 +248,75 @@
     return resolverAjuste(definicion, copia, lugar);
   }
 
+  // ---------- loop_032: un ajuste del hospital (a qué listas afecta y qué queda al restablecerlo) ----------
+  // «A», «A» y «B», «A», «B» y «C»
+  function unirNombres(listas) {
+    const nombres = listas.map((l) => `«${l.nombre}»`);
+    return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}` : nombres.join('');
+  }
+
+  // Las listas del hospital que heredan el ajuste (sin valor propio de lista) y las que tienen el suyo, en el orden recibido.
+  function calcularImpactoHospital(definicion, valores, hospitalId, listas) {
+    if (!definicion || !(definicion.niveles || []).includes('hospital')) throw new Error(`El ajuste «${definicion && definicion.id}» no es del hospital`);
+    if (estaVacio(hospitalId)) throw new Error('Falta el hospital');
+    if (!Array.isArray(listas)) throw new Error('Las listas tienen que venir en una lista');
+    const delHospital = listas.filter((l) => l.hospitalId === hospitalId);
+    if (delHospital.length === 0) throw new Error(`El hospital «${hospitalId}» no tiene listas`);
+    const resumir = (l) => ({ id: l.id, nombre: l.nombre });
+    const propia = (l) => tieneValorPropio(valores, 'lista', l.id, definicion.id);
+    return {
+      heredan: delHospital.filter((l) => !propia(l)).map(resumir),
+      conValorPropio: delHospital.filter(propia).map(resumir),
+      total: delHospital.length,
+    };
+  }
+
+  const AVISO_NINGUNA = 'No afecta a ninguna lista hoy: todas las listas del hospital tienen valor propio. Regirá en las listas nuevas y en las que se restablezcan.';
+
+  function describirResumenImpacto(heredan, total) {
+    if (total === 1) return heredan === 1 ? 'Lo hereda la única lista del hospital.' : 'La única lista del hospital tiene valor propio: no lo hereda.';
+    if (heredan === total) return `Lo heredan las ${total} listas del hospital.`;
+    if (heredan === 0) return `Ninguna de las ${total} listas del hospital lo hereda: todas tienen valor propio.`;
+    return `Lo ${heredan === 1 ? 'hereda' : 'heredan'} ${heredan} de las ${total} listas del hospital.`;
+  }
+
+  function describirImpactoHospital(impacto) {
+    if (!impacto || !Array.isArray(impacto.heredan) || !Array.isArray(impacto.conValorPropio)) throw new Error('Falta el impacto: las listas que heredan y las que tienen valor propio');
+    const { heredan, conValorPropio } = impacto;
+    const aviso = heredan.length === 0 ? AVISO_NINGUNA
+      : `Afecta a ${heredan.length === 1 ? '1 lista que hereda' : `${heredan.length} listas que heredan`} este ajuste: ${unirNombres(heredan)}.`;
+    let noCambian = '';
+    if (conValorPropio.length === 1) noCambian = `No cambia la lista con valor propio: ${unirNombres(conValorPropio)}.`;
+    if (conValorPropio.length > 1) noCambian = `No cambian las ${conValorPropio.length} listas con valor propio: ${unirNombres(conValorPropio)}.`;
+    return { resumen: describirResumenImpacto(heredan.length, impacto.total), aviso, noCambian };
+  }
+
+  // Lo que queda en cada servicio (especialidad) de las listas del hospital al quitar el valor propio del hospital.
+  function describirRestablecerHospital(definicion, valores, hospitalId, especialidadIds) {
+    const servicios = [...new Set(especialidadIds || [])];
+    if (servicios.length === 0) throw new Error('Falta al menos un servicio (especialidad) de las listas del hospital');
+    return servicios.map((especialidadId) => {
+      const r = describirRestablecer(definicion, valores, { hospitalId, especialidadId }, 'hospital');
+      return { especialidadId, valor: r.valor, nivel: r.nivel, nivelId: r.nivelId };
+    });
+  }
+
+  function describirOrigenHospital(resuelto, nombres) {
+    const n = nombres || {};
+    const textos = { hospital: 'propio del hospital', especialidad: `heredado de la especialidad ${n.especialidad || ''}`.trim(), fabrica: 'de fábrica' };
+    if (!resuelto || !Object.hasOwn(textos, resuelto.nivel)) throw new Error(`El nivel «${resuelto && resuelto.nivel}» no es del hospital ni de arriba`);
+    return textos[resuelto.nivel];
+  }
+
+  function describirQuedara(definicion, resultados, nombresEspecialidad) {
+    if (!Array.isArray(resultados) || resultados.length === 0) throw new Error('Falta lo que queda en al menos un servicio');
+    const nombres = nombresEspecialidad || {};
+    const decir = (r) => `${formatearValor(definicion, r.valor)} (${describirOrigenHospital(r, { especialidad: nombres[r.especialidadId] })})`;
+    const clave = (r) => JSON.stringify([r.valor, r.nivel, r.nivelId]);
+    if (resultados.every((r) => clave(r) === clave(resultados[0]))) return decir(resultados[0]);
+    return `según el servicio de cada lista: ${resultados.map((r) => `${nombres[r.especialidadId] || r.especialidadId}, ${decir(r)}`).join('; ')}`;
+  }
+
   // ---------- «¿Qué valor regía el …?» (todo el día cuenta) ----------
   function calcularValorQueRegia(definicion, cambios, lugar, fecha) {
     if (!(fecha instanceof Date) || Number.isNaN(fecha.getTime())) throw new Error('Falta la fecha que se quiere consultar');
@@ -264,8 +352,15 @@
     convertirAEntrada,
     crearEntradaCambio,
     agregarCambio,
+    describirAntesDespues,
     esCambioValido,
     describirRestablecer,
+    MOTIVO_ES_DE_LA_LISTA,
+    calcularImpactoHospital,
+    describirImpactoHospital,
+    describirRestablecerHospital,
+    describirOrigenHospital,
+    describirQuedara,
     calcularValorQueRegia,
     listarCambiosDelLugar,
     puedeVerCambios,

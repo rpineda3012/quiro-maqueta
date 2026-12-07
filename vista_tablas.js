@@ -49,7 +49,9 @@
     // El interruptor de la maqueta solo existe en un hospital que adoptó QUIRO, y no se le muestra a la postgradista:
     // con él vería controles de edición, y ella no edita tablas (criterio 1 del objetivo).
     const puedeGestionar = () => ctx.obtenerHospital().adoptoQuiro && ctx.obtenerPersona().papel === 'tratante';
-    const obtenerPermisos = () => T.calcularPermisosTablas(ctx.obtenerQuien(), { gestionHospital: estado.gestion && puedeGestionar(), nombreTitular: nombreTitular() });
+    // loop_032 (D-032-1): un solo estado del modo; Ajustes lo lee por aquí (ctx.tablas.estaGestionando).
+    const estaGestionando = () => estado.gestion && puedeGestionar();
+    const obtenerPermisos = () => T.calcularPermisosTablas(ctx.obtenerQuien(), { gestionHospital: estaGestionando(), nombreTitular: nombreTitular() });
     const nivelIdDe = (nivel) => (nivel === 'hospital' ? ctx.obtenerDefinicionLista().hospitalId : ctx.obtenerDefinicionLista().id);
     const tablaDeNivel = (tipo, nivel) => (nivel === 'hospital' ? ctx.obtenerTablasHospital()[tipo] : ctx.registro.tablas[tipo]);
     const nombreTabla = (tipo) => (tipo === SEGMENTO_PLANTILLAS ? 'plantillas por cirugía' : T.TABLAS[tipo].titulo.toLowerCase());
@@ -61,7 +63,7 @@
 
     function crearFirma() {
       const cuando = R.convertirMomentoATexto(new Date());
-      if (estado.gestion && puedeGestionar()) return { papel: 'administrador', nombre: ctx.nombreDeCuenta(ctx.obtenerHospital().administraId), cuando };
+      if (estaGestionando()) return { papel: 'administrador', nombre: ctx.nombreDeCuenta(ctx.obtenerHospital().administraId), cuando };
       const persona = ctx.obtenerPersona();
       return { papel: persona.papel, nombre: persona.nombre, cuando };
     }
@@ -147,7 +149,7 @@
     }
 
     const describirMotivo = (e, acciones) => T.describirPorQueNoSeEdita(e, acciones, {
-      quien: ctx.obtenerQuien(), gestionHospital: estado.gestion && puedeGestionar(), puedeGestionar: puedeGestionar(), nombreTitular: nombreTitular(),
+      quien: ctx.obtenerQuien(), gestionHospital: estaGestionando(), puedeGestionar: puedeGestionar(), nombreTitular: nombreTitular(),
     });
 
     function crearFila(tipo, { e, usos, acciones }, conAcciones) {
@@ -855,7 +857,8 @@
       Object.assign(estado, { gestion: false, form: null, csv: null, busquedaCie: '' });
     }
 
-    return Object.freeze({ crearVista, conectarEventos, aplicarAtajo, reiniciar, crearAyudaFormatoCsv, describirTituloCsv });
+    // loop_032 (§0 L4): Ajustes pinta el mismo interruptor, lee el mismo modo y firma con la misma regla.
+    return Object.freeze({ crearVista, conectarEventos, aplicarAtajo, reiniciar, crearAyudaFormatoCsv, describirTituloCsv, estaGestionando, crearInterruptor, crearFirma });
   }
 
   raiz.QuiroVistaTablas = Object.freeze({ crear });
