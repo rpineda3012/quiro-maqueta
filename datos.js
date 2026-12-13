@@ -8,7 +8,7 @@
   // leen del ajuste que rige en la lista abierta; ver ajustes.js):
   // - mesesVigenciaExamenes: 2.4 es «no se sabe»; se prueba sugerir 6 meses.
   // - digitosCedula: decisión 6 de loop_016, solo forma; los datos inventados usan 10 (no se decide el país).
-  // - edadMaxima: tope de forma del campo «edad» (decisión 7 de loop_016).
+  // - edadMaxima: tope de la edad que da la fecha de nacimiento (decisión 7 de loop_016; loop_043, la edad se calcula).
   // - diasSemanaQuirofano: catálogo 4.1 y 4.3, lunes a viernes. Es ajuste, pero la maqueta no lo lee del ajuste:
   //   cambiarlo movería fechas ya dadas (decisión 9 de loop_018; se lista como no cableado). 0 = domingo.
   // - mesesStockViejo: catálogo 6.2, «no se sabe»; se prueba «cada mes» [R].
@@ -79,17 +79,51 @@
   // La lista de ejemplo no tiene novedades desde hace 9 días: así se ve el recordatorio (1.4).
   const ULTIMA_NOVEDAD_HACE_DIAS = 9;
 
+  // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §3 y §4): la lista de países de la nacionalidad, del país del documento y (tanda 2b) del
+  // código del teléfono. Es una muestra; la completa (ISO 3166-1) llega con el producto. conservaCero: el número nacional no pierde
+  // su 0 inicial al marcarse desde fuera (Italia). Los países del catálogo de suscripción van con el mismo nombre.
+  const ROTULO_PAISES_IDENTIDAD = 'Lista de muestra de 32 países'; // loop_044, CR-12: sin «producto» en lo que se ve
+  const pais = (paisId, nombre, codigoTelefono, conservaCero = false) => Object.freeze({ paisId, nombre, codigoTelefono, conservaCero });
+  const PAISES_IDENTIDAD = Object.freeze([
+    // Sudamérica
+    pais('AR', 'Argentina', '54'), pais('BO', 'Bolivia', '591'), pais('BR', 'Brasil', '55'), pais('CL', 'Chile', '56'), pais('CO', 'Colombia', '57'),
+    pais('EC', 'Ecuador', '593'), pais('GY', 'Guyana', '592'), pais('PY', 'Paraguay', '595'), pais('PE', 'Perú', '51'), pais('SR', 'Surinam', '597'),
+    pais('UY', 'Uruguay', '598'), pais('VE', 'Venezuela', '58'),
+    // Centroamérica y México
+    pais('BZ', 'Belice', '501'), pais('CR', 'Costa Rica', '506'), pais('SV', 'El Salvador', '503'), pais('GT', 'Guatemala', '502'),
+    pais('HN', 'Honduras', '504'), pais('NI', 'Nicaragua', '505'), pais('PA', 'Panamá', '507'), pais('MX', 'México', '52'),
+    // Caribe, Norteamérica, Europa y Asia
+    pais('CU', 'Cuba', '53'), pais('DO', 'República Dominicana', '1'), pais('HT', 'Haití', '509'), pais('US', 'Estados Unidos', '1'),
+    pais('CA', 'Canadá', '1'), pais('ES', 'España', '34'), pais('IT', 'Italia', '39', true), pais('FR', 'Francia', '33'), pais('DE', 'Alemania', '49'),
+    pais('PT', 'Portugal', '351'), pais('GB', 'Reino Unido', '44'), pais('CN', 'China', '86'),
+  ]);
+
+  // D-043-5: un paciente con pasaporte de otro país y uno sin documento, sin sumar pacientes (el resto, cédula de Ecuador inventada)
+  const IDENTIDADES_INVENTADAS = Object.freeze({
+    p8: Object.freeze({ documento: Object.freeze({ tipo: 'pasaporte', paisId: 'VE', numero: 'EJ0000008' }), nacionalidad: 'VE' }),
+    p16: Object.freeze({ documento: Object.freeze({ tipo: 'sinDocumento', paisId: null, numero: '' }), nacionalidad: 'CO' }),
+  });
+
   // m = materiales: [estado de la hoja, pedido hace N días, llegada]. Estado: null (sin hoja), 'borrador',
   //     'revision', 'devuelta' o 'aprobada'. Llegada: null (no llegó), N (llegó todo hace N días) o
   //     { parcial: N } (llegó solo el primer material, hace N días).
   // q = quirófano: en N días (negativo = ya pasó), aprobada o tentativa.
   // ex = exámenes de sangre tomados hace N días; au = autorizaciones emitidas hace N días.
+  // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §3; D-150): nacimiento = la edad y los días desde el último cumpleaños; app.js cuenta la
+  // fecha hacia atrás desde hoy (la edad que se ve es la declarada). Documento: la cédula de Ecuador inventada (no pasa el dígito
+  // verificador: no es de nadie), salvo los de IDENTIDADES_INVENTADAS.
+  const DIAS_DESDE_CUMPLE_PASO = 53;
+  const DIAS_DESDE_CUMPLE_TOPE = 360;
   function crearPaciente(n, edad, cirugia, diagnostico, ingresoHaceDias, ex, au, coberturaVenceEnDias, m, q) {
+    const id = `p${n}`;
+    const identidad = Object.hasOwn(IDENTIDADES_INVENTADAS, id) ? IDENTIDADES_INVENTADAS[id]
+      : { documento: { tipo: 'nacional', paisId: 'EC', numero: String(n).padStart(10, '0') }, nacionalidad: 'EC' };
     return {
-      id: `p${n}`,
+      id,
       nombre: `Paciente de ejemplo ${n}`,
-      cedula: String(n).padStart(10, '0'),
-      edad,
+      nacimiento: { edad, diasDesdeCumple: (n * DIAS_DESDE_CUMPLE_PASO) % DIAS_DESDE_CUMPLE_TOPE },
+      documento: Object.assign({}, identidad.documento),
+      nacionalidad: identidad.nacionalidad,
       cirugia,
       diagnostico,
       ingresoHaceDias,
@@ -194,14 +228,17 @@
   const MOTIVO_HOJA_DEVUELTA = Object.freeze({ p17: 'Agregar el injerto óseo y confirmar cuántos tornillos canulados.', p20: 'Confirmar la medida de las vendas.' });
 
   // Teléfonos y alergias inventados (loop_027). Quien no aparece: en blanco (no tiene / no se anotó).
+  // loop_043, tanda 2b (DISENO_IDENTIDAD_PACIENTE.md §3): con el código del país (E.164) y un número que empieza en 0 después del
+  // código, que no es de nadie; p8 (pasaporte de Venezuela) trae uno de Venezuela.
   const DATOS_CONTACTO = Object.freeze({
-    p1: Object.freeze({ telefono: '000 100 0001', telefonoFamiliar: '000 200 0001', alergias: 'Penicilina' }),
-    p5: Object.freeze({ telefono: '000 100 0005', telefonoFamiliar: '', alergias: 'Látex' }),
-    p12: Object.freeze({ telefono: '000 100 0012', telefonoFamiliar: '000 200 0012', alergias: '' }),
-    p15: Object.freeze({ telefono: '000 100 0015', telefonoFamiliar: '', alergias: 'Yodo (medio de contraste)' }),
-    p20: Object.freeze({ telefono: '', telefonoFamiliar: '000 200 0020', alergias: '' }),
-    p103: Object.freeze({ telefono: '000 100 0103', telefonoFamiliar: '', alergias: 'Penicilina' }),
-    p201: Object.freeze({ telefono: '000 100 0201', telefonoFamiliar: '', alergias: 'Látex' }),
+    p1: Object.freeze({ telefono: '+593001000001', telefonoFamiliar: '+593002000001', alergias: 'Penicilina' }),
+    p5: Object.freeze({ telefono: '+593001000005', telefonoFamiliar: '', alergias: 'Látex' }),
+    p8: Object.freeze({ telefono: '+580001000008', telefonoFamiliar: '', alergias: '' }),
+    p12: Object.freeze({ telefono: '+593001000012', telefonoFamiliar: '+593002000012', alergias: '' }),
+    p15: Object.freeze({ telefono: '+593001000015', telefonoFamiliar: '', alergias: 'Yodo (medio de contraste)' }),
+    p20: Object.freeze({ telefono: '', telefonoFamiliar: '+593002000020', alergias: '' }),
+    p103: Object.freeze({ telefono: '+593001000103', telefonoFamiliar: '', alergias: 'Penicilina' }),
+    p201: Object.freeze({ telefono: '+593001000201', telefonoFamiliar: '', alergias: 'Látex' }),
   });
   const PEDIDOS_POR_TELEFONO = Object.freeze(['p3', 'p9', 'p19']);
 
@@ -263,9 +300,12 @@
   // profesional es opcional. Nada de esto es real. Las tres últimas no están en ninguna lista: sirven para probar
   // «Invitar» y «Compartir el acceso con quien llega» (CEDULAS_PARA_PROBAR).
   // loop_031 (§3.1): las cuentas del catálogo entraron con su teléfono: llegan con el celular confirmado.
-  const confirmarTelefonos = (cuentas) => Object.freeze(Object.fromEntries(Object.entries(cuentas)
-    .map(([id, c]) => [id, Object.freeze(Object.assign({}, c, { telefonoConfirmado: true }))])));
-  const CUENTAS = confirmarTelefonos({
+  // loop_034 (§3.1, §4.8; D-133 (1)): y con su correo confirmado, en el dominio reservado ejemplo.invalid (RFC 6761: nunca
+  // existe). Ninguna trae contraseña: se crea en «Entrada y seguridad» (nada secreto en el repositorio).
+  const DOMINIO_CORREO_INVENTADO = 'ejemplo.invalid';
+  const completarCuentasDelCatalogo = (cuentas) => Object.freeze(Object.fromEntries(Object.entries(cuentas)
+    .map(([id, c]) => [id, Object.freeze(Object.assign({}, c, { telefonoConfirmado: true, correo: `${id}@${DOMINIO_CORREO_INVENTADO}`, correoConfirmado: true }))])));
+  const CUENTAS = completarCuentasDelCatalogo({
     'pg-ejemplo': Object.freeze({ nombre: 'Postgradista de Ejemplo', cedula: '9990000001', registroProfesional: '', telefono: '000 000 0001' }),
     'tr-ejemplo': Object.freeze({ nombre: 'Dra. Tratante de Ejemplo', cedula: '9990000002', registroProfesional: 'RP-0000-02', telefono: '000 000 0002' }),
     'tr-otro': Object.freeze({ nombre: 'Dr. Otro Tratante de Ejemplo', cedula: '9990000003', registroProfesional: 'RP-0000-03', telefono: '000 000 0003' }),
@@ -278,6 +318,8 @@
     'tr-tercero': Object.freeze({ nombre: 'Dr. Tercer Tratante de Ejemplo', cedula: '9990000010', registroProfesional: 'RP-0000-10', telefono: '000 000 0010' }),
     // loop_025: titular de la lista de cirugía general (l3)
     'tr-general': Object.freeze({ nombre: 'Dra. Cirujana General de Ejemplo', cedula: '9990000011', registroProfesional: 'RP-0000-11', telefono: '000 000 0011' }),
+    // loop_035 (§2.2): quien administra el Hospital del Puerto (h4), en piloto
+    'adm-puerto': Object.freeze({ nombre: 'Administrador del Puerto de Ejemplo', cedula: '9990000012', registroProfesional: '', telefono: '000 000 0012' }),
   });
   const CEDULAS_PARA_PROBAR = Object.freeze(['9990000006', '9990000008', '9990000010']);
 
@@ -285,8 +327,43 @@
   // Todos los números del plan viven aquí; ninguna otra pieza escribe un número suelto.
   // - diasAvisoFinCobertura: valor de prueba («no se sabe»): desde cuántos días antes la línea pasa a ámbar.
   // - cifrasCodigo: el código de confirmación del celular (D-031-2). maximoLetrasRegistro: tope de forma (D-031-3).
-  const REGLAS_PLAN = Object.freeze({ diasPrueba: 15, diasGracia: 7, diasAvisoFinCobertura: 3, cifrasCodigo: 6, maximoLetrasRegistro: 40 });
-  const TEXTO_PRECIO = 'Precio por definir'; // D-031-6
+  // loop_036 (DISENO_EQUIPO_QUIRO.md §5.1; D-103 (4), D-104): la prueba dura 30 días y el precio ya no es un texto: es el
+  // parámetro «precio» de PARAMETROS_QUIRO (lo administra el equipo de QUIRO).
+  // loop_041 (DISENO_ACCESO_Y_PLAN.md §9; D-146, P9): diasAvisoFinPrueba, el aviso a la persona antes del fin de su prueba (no es el ámbar de la franja)
+  const REGLAS_PLAN = Object.freeze({ diasPrueba: 30, diasGracia: 7, diasAvisoFinCobertura: 3, cifrasCodigo: 6, maximoLetrasRegistro: 40, diasAvisoFinPrueba: 5 });
+
+  // ---------- loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §3.3; D-133, D-034-1, D-034-2): reglas de la cuenta ----------
+  // Contraseña (NIST SP 800-63B 3.1.1.2: mínimo 8, hasta 64, sin reglas de composición); huella PBKDF2-SHA-256 con
+  // 600 000 iteraciones (OWASP Password Storage Cheat Sheet); código al correo; diasParaAceptar es el «parámetro general»
+  // de D-129 (P4: lo mueve loop_036 al catálogo de ajustes de QUIRO sin tocar la regla).
+  const REGLAS_CUENTA = Object.freeze({
+    minimoContrasena: 8, maximoContrasena: 64, iteracionesHuella: 600000, bytesSal: 16, bytesHuella: 32,
+    minutosVigenciaCodigo: 30, intentosCodigo: 5, intentosContrasenaActual: 5, diasParaAceptar: 14, diasEntreReenvios: 1,
+    // loop_041, tanda 2a (DISENO_ACCESO_Y_PLAN.md §6.1; T5): intentos de entrar de este navegador y la espera al llegar al tope
+    intentosEntrar: 5, minutosEsperaEntrar: 15,
+    // loop_041, tanda 2b (§6.3, §9): los topes del nombre (o razón social) y la dirección de los datos de la factura
+    maximoNombreFactura: 120, maximoDireccionFactura: 200,
+  });
+  // loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §6.4; D-041-5, T2): las tarjetas de prueba de la Kushki de ejemplo (números públicos de prueba, no de
+  // nadie). La maqueta no acepta otras: un número válido que no está aquí se rechaza. Una tarjeta de prueba nueva = una fila.
+  const TARJETAS_DE_PRUEBA = Object.freeze([
+    Object.freeze({ numero: '4242424242424242', resultado: 'aprobada' }),
+    Object.freeze({ numero: '4000000000000002', resultado: 'rechazada' }),
+  ]);
+  // D-034-2: las contraseñas más usadas de las listas públicas, en minúsculas (sin datos de nadie). Una lista corta dentro
+  // de la maqueta, no un servicio externo; el producto usará la verificación que fije su paso 10.
+  const CONTRASENAS_CONOCIDAS = Object.freeze([
+    '12345678', '123456789', '1234567890', '12345678910', '123123123', '11111111', '111111111', '00000000', '88888888', '87654321',
+    '11223344', '12341234', '123456123', '987654321', '147258369', '159753258', '1q2w3e4r', '1q2w3e4r5t', 'q1w2e3r4', 'qwer1234',
+    'qwerty123', 'qwertyui', 'qwertyuiop', 'asdfghjk', 'asdfghjkl', 'zxcvbnm1', 'zaq12wsx', '1qaz2wsx', 'qazwsxedc', 'abc12345',
+    'abcd1234', 'abcdefg1', 'aa123456', 'a1234567', 'a12345678', 'password', 'password1', 'password12', 'password123', 'passw0rd',
+    'p@ssw0rd', 'pa55word', 'iloveyou', 'iloveyou1', 'sunshine', 'princess', 'football', 'baseball', 'superman', 'starwars',
+    'whatever', 'trustno1', 'welcome1', 'welcome123', 'computer', 'internet', 'michelle', 'jennifer', 'mustang1', 'master123',
+    'letmein1', 'charlie1', 'shadow12', 'monkey12', 'dragon12', 'football1', 'liverpool', 'chelsea1', 'barcelona', 'realmadrid',
+    'qwerty12', 'loveyou1', 'babygirl', 'lovelove', 'iloveu12', 'teamo123', 'contraseña', 'contrasena', 'contraseña1', 'contrasena1',
+    'contraseña123', 'micontraseña', 'clave123', 'claveclave', 'tequiero', 'teamo1234', 'ecuador1', 'ecuador123', 'ecuador2026', 'quito123',
+    'guayaquil', 'cuenca123', 'admin123', 'administrador', 'usuario1', 'usuario123', 'doctor123', 'medicina', 'hospital', 'cirugia1',
+  ]);
   // Cobertura inicial (relativa a hoy): la lista del Docente (l2) existe hace 125 días con su titular: usó su prueba hace
   // mucho y paga su plan. Las del General las cubre el hospital: no necesitan nada.
   const PRUEBAS_INICIALES = Object.freeze({ 'tr-otro': Object.freeze({ inicioHaceDias: 125, listaId: 'l2' }) });
@@ -300,19 +377,257 @@
       plan: Object.freeze({ pagoFallidoHace: (r) => r.diasGracia - r.diasAvisoFinCobertura }) }),
     soloLectura: Object.freeze({ rotulo: () => 'Solo lectura', prueba: (r) => r.diasPrueba * 3, plan: Object.freeze({ pagoFallidoHace: (r) => r.diasGracia }) }),
   });
+  // loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §5.4; D-129): la espera del titular, vencida. Aparte de SIMULACIONES porque no
+  // toca la prueba ni el plan (los mueve cobertura.js) sino la lista (alta.js, simularEsperaVencida). El plazo sale de la regla.
+  const SIMULACION_ESPERA_VENCIDA = Object.freeze({ clave: 'esperaVencida', rotulo: (r) => `Espera vencida (${r.diasParaAceptar} días)` });
   // Cédulas inventadas que pasan el módulo 10, para probar el alta (P-6): números de patrón repetido, sin nombre real al
   // lado; cualquier número válido puede estar asignado a alguien, por eso se marcan como inventadas (D-20).
   const CEDULAS_VALIDAS_PARA_PROBAR = Object.freeze(['1717171712', '0919191916', '0101010106', '2424242424']);
 
   // Dos hospitales inventados (decisión 7): el General adoptó QUIRO y lo administra una persona; el Docente no, así que
   // lo del hospital se cambia en la lista (D-56, caso no claro 5).
+  // loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §7.3; D-125, P9): con su ciudad, y seis más, inventados y sin contrato, para que
+  // el buscador de «Agregar lista» se vea trabajar (más de 5 opciones). Los guardados de la 4 a la 7 conocen solo h1 y h2
+  // (guardado.js, HOSPITALES_HASTA_LA_VERSION_7); la 8 suma las tablas de los demás.
+  // loop_035 (DISENO_ADMINISTRADOR_HOSPITAL.md §2.2; D-121): convenio 'contrato' | 'piloto' | null; adoptoQuiro ya no se
+  // escribe a mano: sale del convenio al congelar (una sola fuente). El piloto inventado (h4) empezó hace 12 días.
+  // loop_036 (DISENO_EQUIPO_QUIRO.md §2.4; D-111 (4)): el contrato inventado de h1 se firmó hace 165 días (de ahí sale su
+  // renovación, cada REGLAS_HOSPITAL.mesesContrato meses). El convenio vigente lo arma HO.armarHospitalesVigentes.
+  // loop_040 (DISENO_CATALOGO_IDIOMA_REPORTES.md §3.4; D-147): el país es un dato del lugar; todos los de fábrica son de Ecuador.
+  const PAIS_DE_LOS_LUGARES_DE_FABRICA = 'EC';
+  const crearHospital = (hospital) => Object.freeze(Object.assign({ paisId: PAIS_DE_LOS_LUGARES_DE_FABRICA }, hospital, { adoptoQuiro: hospital.convenio !== null },
+    hospital.piloto ? { piloto: Object.freeze(Object.assign({}, hospital.piloto)) } : {},
+    hospital.contrato ? { contrato: Object.freeze(Object.assign({}, hospital.contrato)) } : {}));
+  // loop_038 (DISENO_HOSPITALES_Y_CLINICAS.md §3.1; D-138): cada lugar lleva su tipo (TIPOS_LUGAR, más abajo).
   const HOSPITALES = Object.freeze({
-    h1: Object.freeze({ nombre: 'Hospital General de Ejemplo', adoptoQuiro: true, administraId: 'adm-general' }),
-    h2: Object.freeze({ nombre: 'Hospital Docente de Ejemplo', adoptoQuiro: false, administraId: null }),
+    h1: crearHospital({ nombre: 'Hospital General de Ejemplo', ciudad: 'Quito', tipo: 'hospital', convenio: 'contrato', contrato: { desdeHaceDias: 165 },
+      administraId: 'adm-general', administraDesdeHaceDias: 300 }),
+    h2: crearHospital({ nombre: 'Hospital Docente de Ejemplo', ciudad: 'Cuenca', tipo: 'hospital', convenio: null, administraId: null }),
+    h3: crearHospital({ nombre: 'Hospital del Norte de Ejemplo', ciudad: 'Quito', tipo: 'hospital', convenio: null, administraId: null }),
+    h4: crearHospital({ nombre: 'Hospital del Puerto de Ejemplo', ciudad: 'Guayaquil', tipo: 'hospital', convenio: 'piloto', piloto: { inicioHaceDias: 12 },
+      administraId: 'adm-puerto' }),
+    h5: crearHospital({ nombre: 'Clínica del Valle de Ejemplo', ciudad: 'Cuenca', tipo: 'clinica', convenio: null, administraId: null }),
+    h6: crearHospital({ nombre: 'Hospital de la Sierra de Ejemplo', ciudad: 'Ambato', tipo: 'hospital', convenio: null, administraId: null }),
+    h7: crearHospital({ nombre: 'Hospital del Sur de Ejemplo', ciudad: 'Loja', tipo: 'hospital', convenio: null, administraId: null }),
+    h8: crearHospital({ nombre: 'Clínica de la Costa de Ejemplo', ciudad: 'Manta', tipo: 'clinica', convenio: null, administraId: null }),
+  });
+  // loop_038 (§3.1; D-138, P6): los tipos de lugar, en el orden de los botones; articulo arma «Administrador del/de la/de …».
+  // Un tipo nuevo = una entrada aquí.
+  const TIPOS_LUGAR = Object.freeze([
+    Object.freeze({ id: 'hospital', nombre: 'Hospital', articulo: 'del' }),
+    Object.freeze({ id: 'clinica', nombre: 'Clínica', articulo: 'de la' }),
+    Object.freeze({ id: 'centroQuirurgico', nombre: 'Centro quirúrgico', articulo: 'del' }),
+    Object.freeze({ id: 'otro', nombre: 'Otro', articulo: 'de' }),
+  ]);
+  // loop_035 (§2.2): los números del administrador del hospital (D-121 (1), D-122 (3) y el formato de impresión), como datos
+  // loop_036 (§2.4, P5): mesesContrato, cada cuánto se renueva el contrato desde la firma
+  const REGLAS_HOSPITAL = Object.freeze({ diasPiloto: 30, diasRecordatorioSinTratante: 7, maximoTituloImpresion: 80, maximoCodigoImpresion: 30,
+    maximoRecuadroImpresion: 40, maximoPieImpresion: 160, maximoRecuadros: 3, mesesContrato: 12 });
+  // loop_035 (§8.2, P6): solo el registro NUEVO los recibe (app.js, sembrarAdministracion), para que «Pedidos de ingreso» y la
+  // cola «Propuesto por <lista>» no salgan vacíos; un guardado migrado no recibe datos inventados. Relativos a hoy.
+  const MUESTRAS_ADMINISTRACION = Object.freeze({
+    ingresos: Object.freeze([Object.freeze({ hospitalId: 'h1', cuentaId: 'tr-tercero', haceDias: 2, hora: 10 })]),
+    materiales: Object.freeze([Object.freeze({ listaId: 'l1', nombre: 'Placa de compresión de olécranon', quienPone: 'casa', cuentaId: 'tr-ejemplo', papel: 'tratante',
+      haceDias: 5, hora: 11 })]),
+  });
+  // loop_036 (DISENO_EQUIPO_QUIRO.md §2.3; D-036-3): el equipo de QUIRO no tiene cuenta en la maqueta; se entra con «Ver como».
+  const EQUIPO_QUIRO = Object.freeze({ nombre: 'Equipo de QUIRO de Ejemplo', papelVisible: 'Equipo de QUIRO' });
+  // loop_036 (§5.1, P13): los topes de lo que escribe el equipo de QUIRO (el IVA vivió aquí hasta loop_040)
+  // loop_038 (§3.1; D-140): diasExtensionConvenio, las opciones para extender el fin de un piloto o la renovación de un contrato
+  // loop_040 (DISENO_CATALOGO_IDIOMA_REPORTES.md §3.4): los topes de lo que escribe el equipo en «Países e impuestos» y la tasa
+  // máxima de un impuesto (5000 centésimas = 50 %). Tanda 2c (§19, C-1 cerrado): el IVA ya no está aquí; es una versión de impuesto
+  // de Ecuador en el catálogo de suscripción (más abajo).
+  const REGLAS_QUIRO = Object.freeze({ maximoTextoFranja: 140, maximoPorque: 200, maximoNombreHospital: 80, maximoCiudad: 40, maximoMotivo: 200,
+    diasExtensionConvenio: Object.freeze([8, 15, 45, 60]), maximoNombrePais: 40, maximoRotuloDocumento: 40, maximoNombreImpuesto: 20, tasaMaxima: 5000,
+    // loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §6.6): el tope del nombre de quien escribe en «Hablemos» (sin cuenta)
+    maximoNombreContacto: 80 });
+  // loop_040 (§3.1; D-143, D-147): las monedas que el equipo puede elegir al agregar un país (ISO 4217). Todo dinero es entero en
+  // centavos (la unidad menor; decimales dice cuántas cifras tiene); topeCentavos es el límite de seguridad de un precio al mes.
+  // Una moneda nueva = una fila. Tanda 2c (Q2 del Director; §19, C-13): solo en español (D-157).
+  const crearMoneda = (m) => Object.freeze({ codigo: m.codigo, decimales: m.decimales, topeCentavos: m.topeCentavos, nombres: Object.freeze({ uno: m.uno, otros: m.otros }) });
+  const MONEDAS = Object.freeze([
+    crearMoneda({ codigo: 'USD', uno: 'dólar', otros: 'dólares', decimales: 2, topeCentavos: 100000 }),
+    crearMoneda({ codigo: 'PEN', uno: 'sol', otros: 'soles', decimales: 2, topeCentavos: 400000 }),
+    crearMoneda({ codigo: 'COP', uno: 'peso colombiano', otros: 'pesos colombianos', decimales: 2, topeCentavos: 400000000 }),
+    crearMoneda({ codigo: 'MXN', uno: 'peso mexicano', otros: 'pesos mexicanos', decimales: 2, topeCentavos: 2000000 }),
+  ]);
+  // loop_040 (§3.2; D-145, D-146): los planes. La conducta de cada uno es código (Gratis = la prueba, Pro = el plan del tratante,
+  // Para hospitales y clínicas = el contrato); solo Pro tiene precio publicado, al mes y al año.
+  const PLANES = Object.freeze([
+    Object.freeze({ id: 'gratis', nombre: 'Gratis', periodos: Object.freeze([]), conPrecio: false }),
+    Object.freeze({ id: 'pro', nombre: 'Pro', periodos: Object.freeze(['mensual', 'anual']), conPrecio: true }),
+    Object.freeze({ id: 'hospitales', nombre: 'Para hospitales y clínicas', periodos: Object.freeze([]), conPrecio: false }),
+  ]);
+  // loop_040 (§3.3; D-143, D-146, D-147): el catálogo de fábrica. Las versiones del equipo se guardan aparte y solo se agregan
+  // (catalogo_suscripcion.js). tasa en centésimas de punto porcentual (1500 = 15 %). 2026-01-01 es la fecha de fábrica (antes
+  // de todo «hoy» de la maqueta); el IVA del 15 % rige en Ecuador desde el 1 de abril de 2024 (el monto lo confirma el contador,
+  // D-95). Estados Unidos entra sin precio: «Todavía no se vende aquí» (P13). Tanda 2c (Q2; §19, C-13): cada país con un nombre y un rótulo
+  // del documento, en español, y sin idioma de lo impreso (D-157: la maqueta queda en español).
+  const congelarProfundo = (valor) => {
+    if (valor && typeof valor === 'object') { Object.values(valor).forEach(congelarProfundo); Object.freeze(valor); }
+    return valor;
+  };
+  const CATALOGO_SUSCRIPCION_DE_FABRICA = congelarProfundo({
+    paises: [
+      { id: 'vpa-f1', paisId: 'EC', nombre: 'Ecuador', moneda: 'USD', documento: { rotulo: 'Cédula', validacion: 'cedulaEcuador' }, desde: '2026-01-01',
+        firma: null, porque: null },
+      { id: 'vpa-f2', paisId: 'US', nombre: 'Estados Unidos', moneda: 'USD', documento: { rotulo: 'Número de documento', validacion: 'letrasYNumeros' },
+        desde: '2026-01-01', firma: null, porque: null },
+    ],
+    impuestos: [
+      { id: 'vim-f1', impuestoId: 'ec-iva', paisId: 'EC', nombre: 'IVA', tasa: 1500, cobra: true, desde: '2024-04-01', firma: null, porque: null },
+    ],
+    precios: [
+      { id: 'vpr-f1', planId: 'pro', paisId: 'EC', periodo: 'mensual', moneda: 'USD', centavos: 1500, desde: '2026-01-01', firma: null, porque: null },
+      { id: 'vpr-f2', planId: 'pro', paisId: 'EC', periodo: 'anual', moneda: 'USD', centavos: 15000, desde: '2026-01-01', firma: null, porque: null },
+    ],
+    paisPredeterminado: 'EC',
+  });
+  // loop_039 (DISENO_SOPORTE_QUIRO.md §3.2; D-142 (3), P2): el horario de atención del equipo de QUIRO. dias: los de getDay()
+  // (lunes a viernes); desde y hasta: hora de pared, que la maqueta toma como hora de Ecuador (múltiplos de redondeoMinutos);
+  // feriados: dos de ejemplo (la lista oficial, con el producto); redondeoMinutos: la hora prometida sube a la media hora.
+  const HORARIO_ATENCION = Object.freeze({ dias: Object.freeze([1, 2, 3, 4, 5]), desde: '08:00', hasta: '18:00', zona: 'hora de Ecuador',
+    feriados: Object.freeze(['2026-12-25', '2027-01-01']), redondeoMinutos: 30 });
+  // loop_039 (§3.1; D-142 (1) a (3), P3): los tipos de pedido al equipo de QUIRO, en el orden de la ayuda y de «Ajustes de QUIRO →
+  // Soporte». plazoHoras: horas de atención (10 = 1 día de atención); exigeSuscripcion: falso en la excepción de LOPDP; pantalla:
+  // dónde se resuelve ('hospitales', 'soporte' o null: en la bandeja); fuente: el almacén del pedido; accion: el permiso de quien lo
+  // crea (hospital.js); origen: 'pantalla' o 'correo' (lo anota el equipo). Un tipo nuevo de pedidosQuiro = una fila aquí.
+  const crearTipoPedido = (t) => Object.freeze(t);
+  const TIPOS_PEDIDO = Object.freeze([
+    crearTipoPedido({ id: 'lugarNuevo', nombre: 'Hospital o clínica nueva', plazoHoras: 10, exigeSuscripcion: true, pantalla: 'hospitales', fuente: 'pedidosHospital',
+      accion: 'PH', origen: 'pantalla', pideLugar: false, pideDetalle: false }),
+    crearTipoPedido({ id: 'devolverAcceso', nombre: 'Devolver el acceso', plazoHoras: 4, exigeSuscripcion: false, pantalla: 'soporte', fuente: 'pedidosQuiro',
+      accion: 'BQ', origen: 'correo', pideLugar: false, pideDetalle: false }),
+    crearTipoPedido({ id: 'corregirDatos', nombre: 'Corregir datos de un lugar', plazoHoras: 10, exigeSuscripcion: true, pantalla: 'hospitales', fuente: 'pedidosQuiro',
+      accion: 'PC', origen: 'pantalla', pideLugar: true, pideDetalle: true }),
+    crearTipoPedido({ id: 'datosPersonales', nombre: 'Datos personales', plazoHoras: 10, exigeSuscripcion: false, pantalla: null, fuente: 'pedidosQuiro',
+      accion: 'PD', origen: 'pantalla', pideLugar: false, pideDetalle: true }),
+    // loop_040, tanda 2f (DISENO_CATALOGO_IDIOMA_REPORTES.md §8.7; D-040-5): «Pedir un reporte» desde «Reportes» del administrador (su lugar según lo
+    // guardado); se resuelve en la bandeja con una respuesta
+    crearTipoPedido({ id: 'reporte', nombre: 'Un reporte nuevo o un cambio', plazoHoras: 10, exigeSuscripcion: true, pantalla: null, fuente: 'pedidosQuiro',
+      accion: 'PC', origen: 'pantalla', pideLugar: true, pideDetalle: true }),
+    // loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §6.6; P8): «Hablemos», de quien no tiene cuenta (origen 'portada': sin acción, sin suscripción, el lugar escrito)
+    // A14: el nombre se lee bien también dentro de una lista y del aviso («Llegó el pedido N.º 8: un hospital o una clínica que quiere QUIRO.»)
+    crearTipoPedido({ id: 'hablemos', nombre: 'Un hospital o una clínica que quiere QUIRO', plazoHoras: 10, exigeSuscripcion: false, pantalla: null, fuente: 'pedidosQuiro',
+      accion: null, origen: 'portada', pideLugar: false, pideDetalle: true }),
+  ]);
+  // loop_036 (§5.1; D-102 a D-104, D-103 (5), D-111 (1) a (3); un solo lugar, D-111 (4)): los parámetros que administra el
+  // equipo de QUIRO. niveles: dónde puede regir (manda el más específico: tratante, hospital, para todos, fábrica); limite:
+  // el de seguridad (un valor fuera se frena y se anota); marcadores: los que vale escribir en un texto de la franja (el
+  // primero, <días>, es obligatorio). grupo: 'plan' (acción AQ), 'franja' (acción FR) o 'soporte' (acción AQ, loop_039). Un
+  // parámetro nuevo = una entrada aquí.
+  const crearParametro = (p) => Object.freeze(Object.assign({}, p, { niveles: Object.freeze(p.niveles), limite: p.limite ? Object.freeze(p.limite) : null },
+    p.marcadores ? { marcadores: Object.freeze(p.marcadores) } : {}));
+  const SOLO_GENERAL = ['general'];
+  const TRES_NIVELES = ['general', 'hospital', 'tratante'];
+  const PARAMETROS_QUIRO = Object.freeze([
+    // loop_040, tanda 2c (DISENO_CATALOGO_IDIOMA_REPORTES.md §5.3; P3; §19, C-1 cerrado): retirado. El precio está en el catálogo de suscripción;
+    // la definición se queda para que su historial guardado siga siendo válido y se lea en «Cambios», pero no rige ni se cambia.
+    crearParametro({ id: 'precio', grupo: 'plan', titulo: 'Precio del plan del tratante', tipo: 'dolares', fabrica: 15, niveles: ['general', 'tratante'],
+      limite: { min: 1, max: 100, texto: 'Entre 1 y 100 dólares al mes: gratis es la prueba (D-96) y un precio mayor suele ser un error de tipeo.' }, retirado: true }),
+    crearParametro({ id: 'prueba', grupo: 'plan', titulo: 'Duración de la prueba gratis', tipo: 'dias', fabrica: REGLAS_PLAN.diasPrueba, niveles: TRES_NIVELES,
+      limite: { min: 7, max: 90, texto: 'Entre 7 y 90 días: con menos no alcanza a probar; con más deja de ser prueba.' } }),
+    crearParametro({ id: 'tope', grupo: 'plan', titulo: 'Personas en el equipo de un tratante en un hospital', tipo: 'personas', fabrica: 5, niveles: TRES_NIVELES,
+      limite: { min: 1, max: 30, texto: 'Entre 1 y 30 personas: sin nadie no hay equipo, y más de 30 suele ser un error de tipeo.' } }),
+    crearParametro({ id: 'listaAjena', grupo: 'plan', titulo: 'Un tratante puede entrar al equipo de una lista que no es suya', tipo: 'siNo', fabrica: false,
+      niveles: TRES_NIVELES, limite: null }),
+    crearParametro({ id: 'franjaHospital', grupo: 'franja', titulo: 'Franja: hospital con contrato', tipo: 'texto', niveles: SOLO_GENERAL, limite: null,
+      marcadores: ['<días>', '<hospital>'], fabrica: '<hospital> paga esta lista en QUIRO · se renueva en <días> días' }),
+    crearParametro({ id: 'franjaHospitalFinal', grupo: 'franja', titulo: 'Franja: hospital con contrato, últimos días', tipo: 'texto', niveles: SOLO_GENERAL, limite: null,
+      marcadores: ['<días>', '<hospital>'], fabrica: '<hospital> paga esta lista en QUIRO y se renueva en <días> días. Si quiere, recuérdeselo a quien administra QUIRO en el hospital' }),
+    crearParametro({ id: 'franjaPlan', grupo: 'franja', titulo: 'Franja: plan del tratante', tipo: 'texto', niveles: SOLO_GENERAL, limite: null,
+      marcadores: ['<días>'], fabrica: 'Su plan está activo · se renueva en <días> días' }),
+    crearParametro({ id: 'franjaPlanFinal', grupo: 'franja', titulo: 'Franja: plan del tratante, últimos días', tipo: 'texto', niveles: SOLO_GENERAL, limite: null,
+      marcadores: ['<días>'], fabrica: 'Su plan se renueva en <días> días. Revise que su tarjeta esté al día para seguir sin cortes' }),
+    crearParametro({ id: 'franjaPostgradista', grupo: 'franja', titulo: 'Franja: plan del tratante, visto por su equipo', tipo: 'texto', niveles: SOLO_GENERAL, limite: null,
+      marcadores: ['<días>', '<tratante>'], fabrica: 'Esta lista está activa con el plan de <tratante> · se renueva en <días> días' }),
+    crearParametro({ id: 'franjaPostgradistaFinal', grupo: 'franja', titulo: 'Franja: plan del tratante visto por su equipo, últimos días', tipo: 'texto', niveles: SOLO_GENERAL,
+      limite: null, marcadores: ['<días>', '<tratante>'], fabrica: 'El plan de <tratante> se renueva en <días> días' }),
+    crearParametro({ id: 'diasAmbarPlan', grupo: 'franja', titulo: 'Días antes de renovar el plan en que la franja pasa a ámbar', tipo: 'dias', fabrica: 7, niveles: SOLO_GENERAL,
+      limite: { min: 1, max: 28, texto: 'Entre 1 y 28 días.' } }), // loop_041, paso 3b (R-1): Pro también se paga al año
+    crearParametro({ id: 'diasAmbarContrato', grupo: 'franja', titulo: 'Días antes de renovar el contrato en que la franja pasa a ámbar', tipo: 'dias', fabrica: 30,
+      niveles: SOLO_GENERAL, limite: { min: 1, max: 90, texto: 'Entre 1 y 90 días: la renovación de un hospital pasa por compras y toma más (D-111).' } }),
+    crearParametro({ id: 'diasAmbarPrueba', grupo: 'franja', titulo: 'Días antes del fin de la prueba gratis o de la gracia en que la franja pasa a ámbar', tipo: 'dias',
+      fabrica: REGLAS_PLAN.diasAvisoFinCobertura, niveles: SOLO_GENERAL, limite: { min: 1, max: 7, texto: 'Entre 1 y 7 días: la gracia dura 7.' } }),
+    // loop_039 (DISENO_SOPORTE_QUIRO.md §3.3; D-142 (2) y (5)): adonde llegan los avisos de los pedidos y escribe quien no puede
+    // entrar. Grupo 'soporte' (acción AQ), solo «para todos»; dominio reservado (RFC 6761), como las cuentas inventadas.
+    crearParametro({ id: 'correoSoporte', grupo: 'soporte', titulo: 'Correo de soporte', tipo: 'correo', fabrica: `soporte@${DOMINIO_CORREO_INVENTADO}`,
+      niveles: SOLO_GENERAL, limite: null }),
+  ]);
+  // loop_036 (§8.2): solo el registro NUEVO recibe un pedido de hospital pendiente (app.js lo siembra con EQ.pedirHospital),
+  // para que «Hospitales propuestos por médicos» no salga vacío; un guardado migrado no recibe datos inventados. Relativo a hoy.
+  // loop_039 (DISENO_SOPORTE_QUIRO.md §3.4): coberturaDeQuienPide, la cobertura de la lista de quien pide (tr-ejemplo es titular de l1, que
+  // cubre el contrato de h1): con ella el sembrado pasa la regla de suscripción sin atajos (la misma que app.js calcula: armarSuscripcion).
+  const MUESTRAS_EQUIPO_QUIRO = Object.freeze({
+    pedidosHospital: Object.freeze([Object.freeze({ nombre: 'Hospital de los Andes de Ejemplo', ciudad: 'Riobamba', tipo: 'hospital', cuentaId: 'tr-ejemplo',
+      papel: 'tratante', haceDias: 1, hora: 9, coberturaDeQuienPide: 'hospital' })]),
+  });
+  // loop_039 (§3.4, patrón C-36): solo el registro NUEVO recibe tres pedidos al equipo de QUIRO, uno de cada estado (app.js los siembra con las
+  // reglas de la maqueta: SQ.crearPedido, SQ.anotarPedidoPorCorreo, SQ.atenderPedido, SQ.resolverPedido); un guardado migrado, nunca. Relativos a
+  // hoy y en orden de llegada (la lista guardada no retrocede). coberturaDeQuienPide: como en la muestra de lugar (el administrador no la necesita:
+  // administra un lugar con contrato). Quien escribe por correo no la necesita (no puede entrar).
+  const MUESTRAS_SOPORTE_QUIRO = Object.freeze({
+    pedidosQuiro: Object.freeze([
+      Object.freeze({ tipo: 'datosPersonales', cuentaId: 'tr-ejemplo', papel: 'tratante', coberturaDeQuienPide: 'hospital', detalle: 'Quiero saber qué datos míos guarda QUIRO.',
+        haceDias: 3, hora: 10, minuto: 0,
+        resuelto: Object.freeze({ hora: 15, minuto: 0, respuesta: 'Le enviamos a su correo la lista de sus datos: nombre, cédula, celular, correo y registro.' }) }),
+      Object.freeze({ tipo: 'corregirDatos', cuentaId: 'adm-general', papel: 'administrador', hospitalId: 'h1',
+        detalle: 'La ciudad está bien, pero el nombre lleva tilde: Hospital General de Ejemplo, Quito.', haceDias: 1, hora: 16, minuto: 30,
+        atendido: Object.freeze({ hora: 17, minuto: 0 }) }),
+      // loop_039, tanda 2f (C-28 corregido): llega hace 2 horas, relativa a ahora (a las 7:40 de hoy quedaba en el futuro si se abría antes); 2 horas la dejan
+      // siempre después de «Corregir datos» (ayer a las 16:30, la llegada no retrocede) y la muestran «Nueva» con su hora de respuesta por delante
+      Object.freeze({ tipo: 'devolverAcceso', cuentaId: 'pg-dos', correo: `pg-dos.personal@${DOMINIO_CORREO_INVENTADO}`, haceHoras: 2 }),
+    ]),
+  });
+  // loop_040, tanda 2e (DISENO_CATALOGO_IDIOMA_REPORTES.md §8.1; D-151): los tipos de reporte. Un tipo nuevo = una fila aquí y su pieza de
+  // fábrica (pieza_*.js; RR1 exige exactamente una de fábrica por tipo). Lo impreso sale en español (D-157; Q3 del Director).
+  const TIPOS_REPORTE = congelarProfundo([
+    { id: 'hojaMateriales', nombre: 'Hoja de materiales' },
+    { id: 'totalesHospital', nombre: 'Totales por lista' },
+  ]);
+  // loop_040, tanda 2e (§8.4; S10): los datos inventados de «Ver un ejemplo». Fijos, sin fecha relativa (el ejemplo no cambia de un día a otro);
+  // nunca un paciente del registro. El hospital lo pone quien pide el ejemplo.
+  // La cifra de QUIRO de cada fila, con la forma de MED.calcularM1 (porCien = evitables de cada 100 fechas dadas)
+  const DATOS_EJEMPLO_REPORTE = congelarProfundo({
+    hojaMateriales: {
+      paciente: { nombre: 'Paciente de ejemplo', identidad: { fechaNacimiento: '1 ene 1970', documento: 'Cédula 0000000000' }, cirugia: 'Osteosíntesis de radio distal', lado: 'Izquierdo', alergias: '',
+        quirofano: { fecha: '2026-12-15', aprobada: true } },
+      hoja: { estado: 'aprobada', items: [
+        { nombre: 'Placa de radio distal', cantidad: 1, quienPone: 'casa', nota: '' },
+        { nombre: 'Tornillos de bloqueo', cantidad: 6, quienPone: 'casa', nota: '' },
+        { nombre: 'Gasas', cantidad: 10, quienPone: 'hospital', nota: '' },
+      ], aprobacion: { nombre: 'Tratante de ejemplo', cuando: '2026-12-01T10:00:00' } },
+      contexto: { servicio: 'Traumatología', lista: 'Traumatología · Tratante de ejemplo' },
+      formato: null,
+      impresoEl: '2026-12-01T10:30:00',
+      ajustes: { usaHojaMateriales: true, datosDeLaLista: ['lado'] },
+    },
+    totalesHospital: {
+      filas: [
+        { nombre: 'Traumatología', servicio: 'Traumatología', titular: 'Tratante de ejemplo', enEspera: 12,
+          m1: { total: 10, operadas: 8, perdidas: 2, evitables: 1, noEvitables: 1, porConfirmar: 0, porCien: 10, porCienPorConfirmar: 0 } },
+        { nombre: 'Cirugía de mano', servicio: 'Cirugía de mano', titular: 'Tratante de ejemplo', enEspera: 5,
+          m1: { total: 4, operadas: 3, perdidas: 1, evitables: 0, noEvitables: 0, porConfirmar: 1, porCien: 0, porCienPorConfirmar: 25 } },
+      ],
+      total: { enEspera: 17, m1: { total: 14, operadas: 11, perdidas: 3, evitables: 1, noEvitables: 1, porConfirmar: 1, porCien: 7.1, porCienPorConfirmar: 7.1 } },
+      impresoEl: '2026-12-01T10:30:00',
+    },
+  });
+  // loop_040, tanda 2e (§3.4, patrón C-36): solo el registro NUEVO recibe una asignación de muestra (la hoja de bodega en h1), con la regla real
+  // (RR.asignarPieza en app.js, sembrarReportes), para que «Reportes» no salga con todo de fábrica; un guardado migrado, nunca.
+  const MUESTRAS_REPORTES = congelarProfundo({
+    asignaciones: [{ hospitalId: 'h1', tipo: 'hojaMateriales', piezaId: 'hojaMaterialesBodega', porque: 'Pidieron una columna para que bodega marque lo recibido.',
+      haceDias: 2, hora: 11 }],
   });
   // loop_025 (D-75): una segunda especialidad, para ver los filtros por especialidad. Una especialidad nueva = una entrada
   // aquí y en CIRUGIAS_POR_ESPECIALIDAD: filtros, oferta y píldoras salen de los datos.
   const ESPECIALIDADES = Object.freeze({ traumatologia: 'Traumatología', cirugiaGeneral: 'Cirugía general' });
+  // loop_033 (D-128; OMS 2009, Protocolo Universal): servicios cuya lista nace con «Sí» marcado en «¿Las cirugías de esta
+  // lista tienen lado?» al crearla. Un servicio nuevo con lado de entrada = una línea aquí (alta.js proponerLadoLista).
+  const LADO_DE_ENTRADA_POR_ESPECIALIDAD = Object.freeze({ traumatologia: 'si' });
+  // loop_034 (D-125, D-112; DISENO_CAMBIOS_DE_FLUJO.md §7.1): hasta este número de opciones, botones; más, lista
+  // desplegable (o buscador, si el conjunto crece sin tope). Lo lee I.crearEleccion por parámetro.
+  const UMBRAL_OPCIONES_BOTONES = 5;
   // Cirugías de fábrica de cada especialidad (inventadas y genéricas). Traumatología primero: sus ids no cambian.
   const CIRUGIAS_POR_ESPECIALIDAD = Object.freeze({
     traumatologia: TIPOS_CIRUGIA_BASE,
@@ -388,7 +703,7 @@
       fabrica: ['vigencias', 'desenlace', 'historia', 'telefonos', 'observaciones', 'mesCirugia'],
       opciones: Object.freeze({ vigencias: 'Vigencias del chequeo', desenlace: 'Desenlace y motivo de cada fecha', historia: 'Historia clínica', telefonos: 'Teléfonos del paciente y de familiares',
         lado: 'Lado', observaciones: 'Novedades u observaciones', mesCirugia: 'Fecha o mes de la cirugía' }),
-      nota: 'Los básicos van siempre: nombres, cédula, edad, diagnóstico y cirugía.',
+      nota: 'Los básicos van siempre: nombres y apellidos, fecha de nacimiento, nacionalidad, documento, diagnóstico y cirugía.',
       // loop_029 (D-L3): la maqueta ya decide con este ajuste si la lista usa el lado.
       clave: 'datosDeLaLista',
       seUsaEn: 'solo «Lado»: si la lista lo usa, se anota junto a la cirugía, es obligatorio y se ve donde se nombra la cirugía; los demás datos de este ajuste se siguen pidiendo siempre',
@@ -629,8 +944,9 @@
     FECHAS_TENTATIVAS_EN_DIAS, ULTIMA_NOVEDAD_HACE_DIAS,
     SALIDOS, MATERIALES_POR_CIRUGIA, MOTIVO_HOJA_DEVUELTA, DATOS_CONTACTO, PEDIDOS_POR_TELEFONO, LADOS_INVENTADOS, PLANTILLAS, STOCK_INFORMADO_HACE_DIAS,
     ANTIAGREGANTES, LLAMADAS, LLAMADAS_OPERADOS, FECHAS_PASADAS,
-    CUENTAS, CEDULAS_PARA_PROBAR, REGLAS_PLAN, TEXTO_PRECIO, PRUEBAS_INICIALES, PLANES_INICIALES, SIMULACIONES, CEDULAS_VALIDAS_PARA_PROBAR, HOSPITALES, ESPECIALIDADES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
+    CUENTAS, CEDULAS_PARA_PROBAR, REGLAS_PLAN, REGLAS_CUENTA, TARJETAS_DE_PRUEBA, CONTRASENAS_CONOCIDAS, PRUEBAS_INICIALES, PLANES_INICIALES, SIMULACIONES, SIMULACION_ESPERA_VENCIDA, CEDULAS_VALIDAS_PARA_PROBAR, HOSPITALES, TIPOS_LUGAR, REGLAS_HOSPITAL, MUESTRAS_ADMINISTRACION, EQUIPO_QUIRO, REGLAS_QUIRO, MONEDAS, PLANES, CATALOGO_SUSCRIPCION_DE_FABRICA, HORARIO_ATENCION, TIPOS_PEDIDO, PARAMETROS_QUIRO, MUESTRAS_EQUIPO_QUIRO, MUESTRAS_SOPORTE_QUIRO, TIPOS_REPORTE, DATOS_EJEMPLO_REPORTE, MUESTRAS_REPORTES, ESPECIALIDADES, LADO_DE_ENTRADA_POR_ESPECIALIDAD, UMBRAL_OPCIONES_BOTONES, LISTAS, EQUIPOS, SESIONES, PASOS_AJUSTES, CATALOGO_AJUSTES, CAMBIOS_AJUSTES,
     PREGUNTAS_PARA_LA_PRUEBA, PLANTILLAS_HOSPITAL, DATOS_INVENTADOS_POR_LISTA, ACERCA_DE_QUIRO,
     ROTULO_MUESTRA_CIE10, MUESTRA_CIE10,
+    PAISES_IDENTIDAD, ROTULO_PAISES_IDENTIDAD, IDENTIDADES_INVENTADAS,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

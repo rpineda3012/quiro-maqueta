@@ -9,6 +9,7 @@
 
 (function iniciarVistaDesenlace(raiz) {
   const TITULOS_MARCA = Object.freeze({ evitable: 'Evitables', noEvitable: 'No evitables', porConfirmar: 'Por confirmar' });
+  const ROTULO_QUIEN = 'Quién le avisó al paciente';
 
   function crear(ctx) {
     const { R, AJ, I, HOY, vista, $ } = ctx;
@@ -118,9 +119,8 @@
     // ---------- Formulario «Anotar qué pasó» (decisión 10) ----------
     function crearForm(paciente) {
       const futuras = ctx.obtenerFechasTentativasFuturas(paciente.quirofano.fecha);
-      const opcionesQuien = crearOpcionesQuien();
-      const opcionesNueva = [crearElemento('option', { value: '', texto: futuras.length ? 'Elija la nueva fecha' : 'No hay fechas tentativas próximas' }),
-        ...futuras.map((o) => crearElemento('option', { value: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }))];
+      const opcionesNueva = futuras.map((o) => ({ valor: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }));
+      const pistaNueva = ctx.obtenerPermisos().darFecha ? 'Queda autorizada.' : 'Queda propuesta, sin aprobar, hasta que la autorice el tratante.';
       // loop_030 (§4.2): cada zona que se muestra u oculta es una celda entera; «Quién le avisó» va corto, al final (E1).
       return crearElemento('form', { id: 'form-desenlace', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Anotar qué pasó con la fecha' }, [
         I.crearResumenErrores('desenlace-resumen'),
@@ -133,10 +133,11 @@
             crearGrupoOpciones({ id: 'desenlace-destino', leyenda: '¿A dónde se movió?', tipo: 'radio', oculto: true, ancho: 'completo',
               opciones: [{ valor: 'otraFecha', texto: 'A otra fecha' }, { valor: 'derivada', texto: 'Derivada a otro prestador (sale de la lista)' }] }),
             crearElemento('div', { id: 'desenlace-nueva-zona', hidden: true }, [
-              crearCampo({ id: 'desenlace-nueva-fecha', etiqueta: 'Nueva fecha', tipo: 'select', opcionesSelect: opcionesNueva,
-                pista: ctx.obtenerPermisos().darFecha ? 'Queda autorizada.' : 'Queda propuesta, sin aprobar, hasta que la autorice el tratante.' }),
+              // loop_034 (E11, D-125): pocas fechas, botones; muchas, desplegable
+              I.crearEleccion({ id: 'desenlace-nueva-fecha', leyenda: 'Nueva fecha', opciones: opcionesNueva, vacio: 'Elija la nueva fecha',
+                pista: futuras.length ? pistaNueva : `No hay fechas tentativas próximas. ${pistaNueva}` }),
             ]),
-            crearCampo({ id: 'desenlace-quien', etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: opcionesQuien, ancho: 'medio' }),
+            I.crearEleccion({ id: 'desenlace-quien', leyenda: ROTULO_QUIEN, vacio: 'Elija quién', opciones: listarQuienesAvisan(), ancho: 'completo' }),
           ]),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -164,8 +165,8 @@
     function leerForm() {
       return Object.assign({ desenlace: leerOpcionElegida('desenlace-que') }, leerMotivo('desenlace'), {
         destino: leerOpcionElegida('desenlace-destino'),
-        nuevaFecha: $('desenlace-nueva-fecha').value,
-        quienAviso: $('desenlace-quien').value,
+        nuevaFecha: I.leerEleccion('desenlace-nueva-fecha'),
+        quienAviso: I.leerEleccion('desenlace-quien'),
       });
     }
 
@@ -251,40 +252,65 @@
       ctx.mostrarAvisoBreve(aviso);
     }
 
-    // ---------- Motivo al mover o devolver una fecha (decisión 11; O1 de loop_016) ----------
-    function validarMotivoDe(prefijo) {
+    // ---------- loop_033 (D-126, §2.3): validadores sin efectos. Las claves de ids y errores son los ids de los campos ----------
+    const mapearIds = (ids) => Object.fromEntries(ids.map((id) => [id, id]));
+
+    function revisarMotivo(prefijo) {
       const motivo = leerMotivo(prefijo);
       const errores = convertirErroresMotivo(prefijo, R.validarMotivo(motivo, motivosActivos()));
-      Object.keys(ID_ERROR_MOTIVO(prefijo)).forEach((clave) => {
-        const idCampo = ID_ERROR_MOTIVO(prefijo)[clave];
-        mostrarErrorCampo(idCampo, errores[idCampo] || null);
-      });
+      return { ids: mapearIds(Object.values(ID_ERROR_MOTIVO(prefijo))), errores, motivo };
+    }
+
+    function revisarMovimiento(prefijo) {
+      const datos = Object.assign(leerMotivo(prefijo), { quienAviso: I.leerEleccion(`${prefijo}-quien`) });
+      const revision = R.validarMovimiento(datos, motivosActivos());
+      const errores = convertirErroresMotivo(prefijo, revision);
+      if (revision.quienAviso) errores[`${prefijo}-quien`] = revision.quienAviso;
+      return { ids: mapearIds([...Object.values(ID_ERROR_MOTIVO(prefijo)), `${prefijo}-quien`]), errores, datos };
+    }
+
+    const revisarDesenlace = () => ({
+      ids: mapearIds([...Object.values(ID_ERROR_DESENLACE), ...Object.values(ID_ERROR_MOTIVO('desenlace'))]),
+      errores: validarForm(leerForm()), resumen: 'desenlace-resumen',
+    });
+
+    function revisarSalida() {
+      const errores = R.validarSalidaSinFecha({ motivo: leerOpcionElegida('salida-motivo') }, ctx.obtenerPaciente(vista.pacienteAbiertoId));
+      return { ids: { motivo: 'salida-motivo' }, errores };
+    }
+
+    // F14 a F16; la ficha (que tiene los oyentes) los reúne con los suyos y los de la llamada
+    const VALIDADORES = Object.freeze({
+      'form-devolver': () => revisarMotivo('devolver'),
+      'form-desenlace': revisarDesenlace,
+      'form-salida': revisarSalida,
+    });
+
+    // ---------- Motivo al mover o devolver una fecha (decisión 11; O1 de loop_016) ----------
+    function validarMotivoDe(prefijo) {
+      const { ids, errores, motivo } = revisarMotivo(prefijo);
+      Object.values(ids).forEach((idCampo) => mostrarErrorCampo(idCampo, errores[idCampo] || null));
       const primero = Object.keys(errores)[0];
       if (primero) $(primero).focus();
       return primero ? null : motivo;
     }
 
     // ---------- Mover una fecha dada (decisión 11; O2 de la revisión): motivo y quién avisó, como «movida» ----------
-    function crearOpcionesQuien() {
-      return [crearElemento('option', { value: '', texto: 'Elija quién' }),
-        ...Object.entries(R.QUIENES_AVISAN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
-    }
+    // loop_034 (E12, D-125): 5 opciones fijas, botones; a lo ancho (5 botones no caben a media rejilla). Las mismas en
+    // «Anotar qué pasó» y al mover una fecha dada.
+    const listarQuienesAvisan = () => Object.entries(R.QUIENES_AVISAN).map(([valor, texto]) => ({ valor, texto }));
 
-    // Una rejilla (loop_030, §4.2): «Quién le avisó» es una lista corta y cierra el grupo (E1).
+    // Una rejilla (loop_030, §4.2): «Quién le avisó» cierra el grupo.
     function crearCamposMovimiento(prefijo, etiqueta, pista) {
       return crearElemento('div', { clase: 'rejilla-campos' }, [
         crearCamposMotivo(prefijo, etiqueta, pista),
-        crearCampo({ id: `${prefijo}-quien`, etiqueta: 'Quién le avisó al paciente', tipo: 'select', opcionesSelect: crearOpcionesQuien(), ancho: 'medio' }),
+        I.crearEleccion({ id: `${prefijo}-quien`, leyenda: ROTULO_QUIEN, vacio: 'Elija quién', opciones: listarQuienesAvisan(), ancho: 'completo' }),
       ]);
     }
 
     function validarMovimientoDe(prefijo) {
-      const datos = Object.assign(leerMotivo(prefijo), { quienAviso: $(`${prefijo}-quien`).value });
-      const revision = R.validarMovimiento(datos, motivosActivos());
-      const errores = convertirErroresMotivo(prefijo, revision);
-      const quien = revision.quienAviso || null;
-      if (quien) errores[`${prefijo}-quien`] = quien;
-      [...Object.values(ID_ERROR_MOTIVO(prefijo)), `${prefijo}-quien`].forEach((idCampo) => mostrarErrorCampo(idCampo, errores[idCampo] || null));
+      const { ids, errores, datos } = revisarMovimiento(prefijo);
+      Object.values(ids).forEach((idCampo) => mostrarErrorCampo(idCampo, errores[idCampo] || null));
       const primero = Object.keys(errores)[0];
       if (primero) $(primero).focus();
       return primero ? null : datos;
@@ -310,7 +336,7 @@
       const id = vista.pacienteAbiertoId;
       const paciente = ctx.obtenerPaciente(id);
       const motivo = leerOpcionElegida('salida-motivo');
-      const errores = R.validarSalidaSinFecha({ motivo }, paciente);
+      const { errores } = revisarSalida();
       mostrarErrorCampo('salida-motivo', errores.motivo || null);
       if (errores.motivo) {
         $('salida-motivo').focus();
@@ -318,7 +344,7 @@
       }
       const detalle = $('salida-detalle').value.trim();
       const texto = `${R.MOTIVOS_SALIDA[motivo]}${detalle ? `: ${detalle}` : ''}`;
-      // Como las demás salidas: confirmar con paciente y cédula; el foco empieza en «Cancelar».
+      // Como las demás salidas: confirmar con el nombre y el documento del paciente; el foco empieza en «Cancelar».
       ctx.pedirConfirmacion({
         titulo: `¿Sacar de la lista a ${paciente.nombre}?`,
         texto: R.describirPacienteParaConfirmar(paciente, AJ),
@@ -347,7 +373,7 @@
     return Object.freeze({
       crearForm, enviar, alCambiar, ajustarForm, crearCamposMotivo, leerMotivo, validarMotivoDe, cerrarFechaMovida,
       crearFechasAnteriores, describirFechaCerrada, crearRegistroDeFecha,
-      crearCamposMovimiento, validarMovimientoDe, crearFormSalida, enviarSalida,
+      crearCamposMovimiento, validarMovimientoDe, revisarMovimiento, crearFormSalida, enviarSalida, validadores: VALIDADORES,
     });
   }
 

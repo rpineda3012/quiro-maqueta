@@ -11,7 +11,7 @@
 
   function crear(ctx) {
     const { E, R, M, D, AJ, I, HOY, vista, $, RESUMEN_GENERAL } = ctx;
-    const { crearElemento, crearCampo, crearIcono, crearBotonIconoTexto, crearIconoEstado, crearEtiqueta, crearBotonAyuda, capitalizar, oculto, mostrarErrorCampo } = I;
+    const { crearElemento, crearIcono, crearBotonIconoTexto, crearIconoEstado, crearEtiqueta, crearBotonAyuda, capitalizar, oculto, mostrarErrorCampo } = I;
     const { aTexto, leerFecha, describirFecha, describirMomento, pluralizarCirugias, describirCuentaDia } = ctx;
 
     const claveMes = () => `${vista.mes.anio}-${String(vista.mes.mes + 1).padStart(2, '0')}`;
@@ -138,7 +138,8 @@
         hijos.push(crearElemento('ul', { clase: 'dia-pacientes', 'aria-label': `Pacientes del ${describirFecha(dia)}` }, enDia.map((p) => crearElemento('li', { clase: 'dia-paciente' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--terciario dia-paciente-nombre', 'data-abrir-ficha': p.id }, [p.nombre]),
           // loop_029 (§4, fila 5): la cirugía con su lado
-          crearElemento('span', { clase: 'dia-paciente-datos' }, [`Cédula ${p.cedula} · `, I.crearCirugiaConLado(describirCirugia(p))]),
+          // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): nació el …, el documento y la cirugía
+          crearElemento('span', { clase: 'dia-paciente-datos' }, [`${p.identidad.nacimiento} · ${p.identidad.documento} · `, I.crearCirugiaConLado(describirCirugia(p))]),
           crearElemento('span', { clase: 'dia-paciente-estados' }, [
             p.quirofano.aprobada ? crearEtiqueta('listo', 'Autorizada') : crearEtiqueta('falta', 'Sin aprobar'),
             crearElemento('span', { clase: `fila-resumen fila-resumen--${p.estadoGeneral}` }, [crearIconoEstado(p.estadoGeneral), RESUMEN_GENERAL[p.estadoGeneral]]),
@@ -179,11 +180,12 @@
       const { puestos, resto } = R.ordenarLista(sinFecha, { listosPrimero: false });
       const candidatos = [...puestos, ...resto];
       if (candidatos.length === 0) return crearElemento('p', { clase: 'nota', texto: 'Todos los pendientes ya tienen fecha.' });
-      const opcion = (p) => crearElemento('option', { value: p.id, texto: `${p.nombre} · ${RESUMEN_GENERAL[p.estadoGeneral]}${p.puestoPrimero ? ' · puesto primero' : ''}` });
+      const opcion = (p) => ({ valor: p.id, texto: `${p.nombre} · ${RESUMEN_GENERAL[p.estadoGeneral]}${p.puestoPrimero ? ' · puesto primero' : ''}` });
       return crearElemento('form', { id: 'form-colocar', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Colocar un paciente en este día' }, [
-        crearCampo({ id: 'colocar-paciente', etiqueta: 'Colocar un paciente en este día', tipo: 'select',
+        // loop_034 (E9, D-125): pocos pendientes sin fecha, botones; muchos, desplegable
+        I.crearEleccion({ id: 'colocar-paciente', leyenda: 'Colocar un paciente en este día', vacio: 'Elija un paciente',
           pista: 'Pendientes sin fecha: primero los puestos primero, luego del que más espera. Queda como fecha tentativa, sin aprobar.',
-          opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija un paciente' }), ...candidatos.map(opcion)] }),
+          opciones: candidatos.map(opcion) }),
         crearElemento('div', { clase: 'acciones-form' }, [crearBotonIconoTexto({ icono: 'calendar-plus', texto: 'Colocar', clase: 'boton--principal', atributos: { type: 'submit' } })]),
       ]);
     }
@@ -312,14 +314,20 @@
       ctx.mostrarAvisoBreve(`Se quitó el ${describirFecha(dia)} de las fechas tentativas.`);
     }
 
+    // loop_033 (D-126, F21): validador sin efectos de «Colocar un paciente»
+    const SIN_PACIENTE = 'Elija un paciente de la lista.';
+    const VALIDADORES = Object.freeze({
+      'form-colocar': () => ({ ids: { paciente: 'colocar-paciente' }, errores: I.leerEleccion('colocar-paciente') ? {} : { paciente: SIN_PACIENTE } }),
+    });
+
     function colocarPaciente() {
-      const select = $('colocar-paciente');
-      if (!select.value) {
-        mostrarErrorCampo('colocar-paciente', 'Elija un paciente de la lista.');
-        select.focus();
+      const elegido = I.leerEleccion('colocar-paciente');
+      if (!elegido) {
+        mostrarErrorCampo('colocar-paciente', SIN_PACIENTE);
+        $('colocar-paciente').focus();
         return;
       }
-      const paciente = ctx.obtenerPaciente(select.value);
+      const paciente = ctx.obtenerPaciente(elegido);
       const dia = vista.diaElegido;
       ctx.firmar(paciente, `Colocado en el calendario el ${describirFecha(dia)}: fecha tentativa, sin aprobar`);
       paciente.quirofano = { fecha: dia, aprobada: false, propuestaPor: R.crearEntradaHistorial('Fecha propuesta', ctx.obtenerPersona(), new Date()) };
@@ -390,9 +398,13 @@
         evento.preventDefault();
         if (evento.target.id === 'form-colocar') colocarPaciente();
       });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale (la lista dispara «change»)
+      const atenderCorreccion = (evento) => I.atenderCorreccion(evento, VALIDADORES);
+      pantalla.addEventListener('input', atenderCorreccion);
+      pantalla.addEventListener('change', atenderCorreccion);
     }
 
-    return Object.freeze({ pintar, conectarEventos });
+    return Object.freeze({ pintar, conectarEventos, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaCalendario = Object.freeze({ crear });

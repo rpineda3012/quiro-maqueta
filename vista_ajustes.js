@@ -5,13 +5,17 @@
 // frena y se anota. «Cambios de ajustes» (no se borra ni se edita) con «¿Qué valor regía el …?», y las «Preguntas
 // para la prueba»: lo que no se sabe no es ajuste. loop_022: el segmento «Tablas de referencia» lo dibuja vista_tablas.js
 // (ctx.tablas), que atiende sus propios eventos.
-// loop_032 (DISENO_AJUSTES_HOSPITAL.md): con «Gestionar como el hospital» (el mismo interruptor y el mismo estado de
-// ctx.tablas) se cambian y restablecen los ajustes del hospital: el formulario avisa antes a qué listas afecta, restablecer
-// pide confirmación y dice qué queda, y «Cambios de ajustes» muestra solo los del hospital.
+// loop_032 (DISENO_AJUSTES_HOSPITAL.md): los ajustes del hospital se cambian y restablecen: el formulario avisa antes a
+// qué listas afecta, restablecer pide confirmación y dice qué queda, y «Cambios de ajustes» muestra solo los del hospital.
+// loop_035, tanda 2d (DISENO_ADMINISTRADOR_HOSPITAL.md §2.6, §3.3; D-106): eso lo hace quien administra el hospital
+// («Ver como → Administrador del hospital»), y la pantalla se llama «Catálogo y ajustes del hospital».
 // Recibe el contexto de app.js al crearse (globalThis.QuiroVistaAjustes).
 
 (function iniciarVistaAjustes(raiz) {
   const VISTAS = Object.freeze({ ajustes: 'Ajustes de la lista', tablas: 'Tablas de referencia', cambios: 'Cambios de ajustes', preguntas: 'Preguntas para la prueba' });
+  // loop_035 (§3.3): los nombres de los segmentos en el modo administrador; tanda 2f (§3.5): con «Formato de impresión»
+  const VISTAS_ADMINISTRADOR = Object.freeze({ ajustes: 'Ajustes del hospital', tablas: VISTAS.tablas, formato: 'Formato de impresión', cambios: VISTAS.cambios,
+    preguntas: VISTAS.preguntas });
 
   function crear(ctx) {
     const { D, A, I, HOY, $ } = ctx;
@@ -21,8 +25,12 @@
     const estado = { ver: 'ajustes', editando: null, frenado: null, consulta: null, intento: null };
 
     const buscarDefinicion = (id) => D.CATALOGO_AJUSTES.find((d) => d.id === id) || null;
-    // El modo vive en ctx.tablas (D-032-1); la regla de ajustes.js lo recibe como clave opcional de «quien».
-    const obtenerQuienAjustes = () => Object.assign({}, ctx.obtenerQuien(), { gestionaHospital: ctx.tablas.estaGestionando() });
+    // loop_034 (Q-3, D-034-6): con la lista en espera, quien la creó cambia sus ajustes como el titular (app.js obtenerQuienQuePrepara)
+    const obtenerQuienAjustes = () => ctx.obtenerQuienQuePrepara();
+    // loop_035 (§2.4): el modo administrador lo dice la persona que arma app.js
+    const esAdministrador = () => ctx.obtenerPersona().esAdministrador === true;
+    // loop_035, tanda 2f: los segmentos del papel que mira (el formato de impresión es solo de quien administra el hospital)
+    const obtenerSegmentos = () => (esAdministrador() ? VISTAS_ADMINISTRADOR : VISTAS);
     const obtenerLugarHospital = () => {
       const lugar = ctx.obtenerLugar();
       return { hospitalId: lugar.hospitalId, especialidadId: lugar.especialidadId };
@@ -42,11 +50,20 @@
     const describirNivelDe = (c) => `${A.NOMBRES_NIVEL[c.nivel]} «${c.nivelNombre}»`;
 
     // ---------- Banda: título y qué se ve ----------
+    // loop_035 (§3.3): en el modo administrador, «Catálogo y ajustes del hospital» con su «?» y la nota del hospital
     function pintarBanda() {
+      const administrador = esAdministrador();
+      const titulo = administrador
+        ? crearElemento('div', {}, [
+          crearElemento('h1', { id: 'titulo-ajustes', tabindex: '-1' }, ['Catálogo y ajustes del hospital', crearBotonAyuda('catalogoHospital', 'catálogo y ajustes del hospital')]),
+          crearElemento('p', { clase: 'nota-pagina', texto: `${ctx.obtenerHospital().nombre}: lo que se fija aquí rige en todas las listas confirmadas del hospital.` }),
+        ])
+        : crearElemento('h1', { id: 'titulo-ajustes', tabindex: '-1' }, ['Ajustes', crearBotonAyuda('ajustes', 'ajustes de la lista')]);
+      const segmentos = obtenerSegmentos();
       $('banda-ajustes').replaceChildren(
         crearElemento('div', { clase: 'tarjeta tarjeta--titulo cabecera-pagina' }, [
-          crearElemento('h1', { id: 'titulo-ajustes', tabindex: '-1' }, ['Ajustes', crearBotonAyuda('ajustes', 'ajustes de la lista')]),
-          crearElemento('div', { clase: 'segmentado', role: 'group', 'aria-label': 'Qué ver', id: 'ajustes-ver' }, Object.entries(VISTAS).map(([clave, texto]) =>
+          titulo,
+          crearElemento('div', { clase: 'segmentado', role: 'group', 'aria-label': 'Qué ver', id: 'ajustes-ver' }, Object.entries(segmentos).map(([clave, texto]) =>
             crearElemento('button', { type: 'button', clase: 'segmento', 'data-ajustes-ver': clave, 'aria-pressed': estado.ver === clave ? 'true' : 'false', texto }))),
         ]),
       );
@@ -112,6 +129,8 @@
         crearDeDondeSale(definicion, lugar, valores),
       ];
       if (permiso.nivel && estaEditando(definicion, permiso.nivel)) hijos.push(crearFormAjuste(definicion, valores, permiso.nivel));
+      // loop_035 (§2.4): «Equipo» no es una pantalla del administrador: solo se dice de quién es
+      else if (definicion.cambiaEn === 'equipo' && esAdministrador()) hijos.push(crearElemento('p', { clase: 'nota', texto: A.MOTIVO_ES_DE_LA_LISTA }));
       else if (definicion.cambiaEn === 'equipo') {
         hijos.push(crearElemento('p', { clase: 'nota', texto: permiso.motivo }));
         hijos.push(crearElemento('div', { clase: 'acciones-bloque' }, [crearElemento('a', { clase: 'boton boton--secundario', href: '#equipo' }, [crearIcono('users'), 'Ir a Equipo'])]));
@@ -130,7 +149,8 @@
           ancho: 'medio' });
       }
       if (definicion.tipo === 'opcion') {
-        return crearGrupoOpciones({ id: 'ajuste-valor', leyenda: 'Nuevo valor', tipo: 'radio', valor, ancho: 'completo',
+        // loop_034 (E25, D-125): las opciones del ajuste son dato: pocas, botones; muchas, desplegable
+        return I.crearEleccion({ id: 'ajuste-valor', leyenda: 'Nuevo valor', valor, ancho: 'completo', vacio: 'Elija el valor',
           opciones: Object.entries(definicion.opciones).map(([clave, texto]) => ({ valor: clave, texto })) });
       }
       if (definicion.tipo === 'conjunto') {
@@ -173,18 +193,22 @@
       ]);
     }
 
-    // Aviso de arriba (§5.1): gestionando el hospital dice cuántos se cambian ahí; si no, el de hoy.
+    // Aviso de arriba (§5.1): quien administra el hospital lee cuántos se cambian ahí; los demás, el de la lista.
+    // loop_035 (§3.2; D-113 (2)): con la lista bajo el hospital, el titular cambia solo lo que es de la lista.
     function crearAvisoAjustes(quien) {
       const delHospital = D.CATALOGO_AJUSTES.filter((d) => d.niveles.includes('hospital'));
       if (A.calcularPermisoCambio(delHospital[0], quien).nivel === 'hospital') {
         return crearAvisoInfo([crearElemento('strong', { texto: `${D.CATALOGO_AJUSTES.length} ajustes; ${delHospital.length} se cambian en el hospital «${ctx.obtenerHospital().nombre}». ` }),
-          'Cada uno dice el valor del hospital, el de fábrica y cuántas listas lo heredan. Está gestionando como el hospital: lo de cada lista solo se mira.',
+          'Cada uno dice el valor del hospital, el de fábrica y cuántas listas lo heredan. Lo de cada lista lo cambia su tratante titular.',
           crearBotonAyuda('herencia', 'de dónde sale cada valor')]);
       }
       const permisoLista = A.calcularPermisoCambio(D.CATALOGO_AJUSTES.find((d) => d.niveles.includes('lista') && !d.cambiaEn), quien);
-      const quienCambia = permisoLista.nivel
-        ? `Usted puede cambiar lo que es de la lista${ctx.obtenerHospital().adoptoQuiro ? '' : ' y, como este hospital no adoptó QUIRO, también lo del hospital (D-56)'}.`
-        : permisoLista.motivo;
+      let quienCambia = permisoLista.motivo;
+      if (quien.listaBajoHospital && !quien.soloMirar && (quien.esTitular || quien.esResponsable)) {
+        quienCambia = `Usted puede cambiar lo que es solo de la lista; lo demás lo fija ${ctx.obtenerHospital().nombre}.`;
+      } else if (permisoLista.nivel) {
+        quienCambia = `Usted puede cambiar lo que es de la lista${quien.hospitalAdopto ? '' : ' y, como este hospital no adoptó QUIRO, también lo del hospital (D-56)'}.`;
+      }
       return crearAvisoInfo([crearElemento('strong', { texto: `${D.CATALOGO_AJUSTES.length} ajustes de la lista «${ctx.obtenerDefinicionLista().nombre}». ` }),
         'Cada uno dice el valor que rige y de dónde sale. ', quienCambia, crearBotonAyuda('herencia', 'de dónde sale cada valor')]);
     }
@@ -201,7 +225,7 @@
           crearElemento('ul', { clase: 'ajustes' }, delPaso.map((d) => crearAjuste(d, quien, lugar, valores))),
         ]);
       }).filter(Boolean);
-      return [crearAvisoAjustes(quien), ctx.tablas.crearInterruptor(), ...pasos].filter(Boolean);
+      return [crearAvisoAjustes(quien), ...pasos].filter(Boolean);
     }
 
     // ---------- Cambios de ajustes (no se borra ni se edita) y «¿Qué valor regía el …?» ----------
@@ -227,11 +251,14 @@
     function crearCambio(c) {
       const definicion = buscarDefinicion(c.ajusteId);
       const antesDespues = A.describirAntesDespues(definicion, c);
-      const resultado = c.resultado === 'frenado' ? `Frenado por un límite de seguridad: ${c.motivoFreno}` : 'Aplicado';
-      return crearElemento('li', { clase: `historial-entrada cambio-ajuste${c.resultado === 'frenado' ? ' cambio-ajuste--frenado' : ''}` }, [
+      // loop_033 (D-135, §8.2): el frenado ya dice su límite en la línea 2 («No se aplicó: …»); la 3 no lo repite, y el
+      // separador «·» evita encadenar dos «:»
+      const frenado = c.resultado === 'frenado';
+      const resultado = frenado ? 'Frenado por un límite de seguridad' : 'Aplicado';
+      return crearElemento('li', { clase: `historial-entrada cambio-ajuste${frenado ? ' cambio-ajuste--frenado' : ''}` }, [
         crearElemento('p', { clase: 'historial-que' }, [crearElemento('strong', { texto: `${c.ajusteId} · ${definicion.titulo}` })]),
-        crearElemento('p', { clase: 'historial-que', texto: `${describirNivelDe(c)}: ${antesDespues}${c.tipo === 'restablecimiento' ? ' (ahora hereda)' : ''}` }),
-        crearElemento('p', { clase: 'historial-que' }, [`${A.TIPOS_CAMBIO[c.tipo]} · `, c.resultado === 'frenado' ? crearElemento('strong', { texto: resultado }) : resultado]),
+        crearElemento('p', { clase: 'historial-que', texto: `${describirNivelDe(c)}${frenado ? ' · ' : ': '}${antesDespues}${c.tipo === 'restablecimiento' ? ' (ahora hereda)' : ''}` }),
+        crearElemento('p', { clase: 'historial-que' }, [`${A.TIPOS_CAMBIO[c.tipo]} · `, frenado ? crearElemento('strong', { texto: resultado }) : resultado]),
         c.porque ? crearElemento('p', { clase: 'historial-que', texto: `Por qué: ${c.porque}` }) : null,
         crearElemento('p', { clase: 'historial-firma', texto: ctx.describirFirma(c) }),
       ]);
@@ -244,8 +271,8 @@
           ` (${ctx.nombreDeCuenta(ctx.obtenerDefinicionLista().titularId)}), y quien la lleva si es autogestionada; además, quien administra cada nivel. Para probarlo, cambie «Ver como» a Tratante.`,
           crearBotonAyuda('cambiosAjustes', 'cambios de ajustes')])];
       }
-      // P-3: gestionando el hospital, solo los del hospital (quien administra cada nivel, para su nivel).
-      const delHospital = ctx.tablas.estaGestionando();
+      // P-3: quien administra el hospital ve solo los del hospital (quien administra cada nivel, para su nivel).
+      const delHospital = esAdministrador();
       const lugar = delHospital ? { hospitalId: ctx.obtenerLugar().hospitalId } : ctx.obtenerLugar();
       const cambios = A.listarCambiosDelLugar(ctx.registroCompleto.cambiosAjustes, lugar);
       const aviso = delHospital
@@ -257,7 +284,6 @@
           crearBotonAyuda('cambiosAjustes', 'cambios de ajustes')]);
       return [
         aviso,
-        ctx.tablas.crearInterruptor(),
         crearConsulta(),
         crearElemento('section', { clase: 'hoja-seccion', 'aria-labelledby': 'cambios-titulo' }, [
           crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'cambios-titulo', tabindex: '-1',
@@ -302,8 +328,11 @@
 
     function pintar(enfocar) {
       const desplazamiento = $('ajustes-cuerpo').scrollTop;
+      // Un segmento que el papel de ahora no tiene (dejó de ser administrador con el formato abierto) vuelve a los ajustes
+      if (!Object.hasOwn(obtenerSegmentos(), estado.ver)) estado.ver = 'ajustes';
       pintarBanda();
-      const contenido = { ajustes: crearVistaAjustes, tablas: ctx.tablas.crearVista, cambios: crearVistaCambios, preguntas: crearVistaPreguntas }[estado.ver]();
+      const contenido = { ajustes: crearVistaAjustes, tablas: ctx.tablas.crearVista, formato: ctx.formatoImpresion.crearVista, cambios: crearVistaCambios,
+        preguntas: crearVistaPreguntas }[estado.ver]();
       $('ajustes-cuerpo').replaceChildren(...contenido);
       $('ajustes-cuerpo').scrollTop = desplazamiento;
       if (enfocar) {
@@ -314,7 +343,7 @@
 
     // ---------- Acciones ----------
     function elegirVista(ver) {
-      if (!Object.hasOwn(VISTAS, ver)) return;
+      if (!Object.hasOwn(obtenerSegmentos(), ver)) return;
       Object.assign(estado, { ver, editando: null, frenado: null, intento: null });
       $('ajustes-cuerpo').scrollTop = 0;
       pintar(`[data-ajustes-ver="${ver}"]`);
@@ -333,12 +362,13 @@
     }
 
     function leerEntrada(definicion) {
-      if (definicion.tipo === 'siNo' || definicion.tipo === 'opcion') return I.leerOpcionElegida('ajuste-valor');
+      if (definicion.tipo === 'siNo') return I.leerOpcionElegida('ajuste-valor');
+      if (definicion.tipo === 'opcion') return I.leerEleccion('ajuste-valor');
       if (definicion.tipo === 'conjunto') return Array.from(document.querySelectorAll('#ajuste-valor input:checked')).map((c) => c.value);
       return $('ajuste-valor').value;
     }
 
-    // §5.3: una sola regla de quién firma (ctx.tablas.crearFirma: gestionando, quien administra el hospital; si no, la persona).
+    // §5.3: una sola regla de quién firma (ctx.tablas.crearFirma: la persona; loop_035, también quien administra el hospital).
     function crearEntrada(definicion, nivel, datos) {
       const firma = ctx.tablas.crearFirma();
       const lista = ctx.obtenerDefinicionLista();
@@ -348,15 +378,35 @@
       return A.crearEntradaCambio(Object.assign({ definicion, firma: { papel: firma.papel, nombre: firma.nombre }, cuando: firma.cuando }, donde, datos));
     }
 
-    function guardarCambio() {
+    // ---------- loop_033 (D-126, F11 y F12): validadores sin efectos (leen la pantalla; no pintan ni enfocan) ----------
+    // F11: el error del valor, incluido «Es el valor que ya tiene…». El frenado no es error de campo: es un aviso (§2.5).
+    function validarFormAjuste() {
       const definicion = buscarDefinicion(estado.editando.id);
       const nivel = estado.editando.nivel;
-      const enHospital = nivel === 'hospital';
       const resuelto = resolverEnNivel(definicion, ctx.obtenerValoresAjustes(), nivel);
       const revision = A.validarCambio(definicion, leerEntrada(definicion));
+      let error = revision.error || null;
+      if (!error && !revision.frenado && JSON.stringify(revision.valor) === JSON.stringify(resuelto.valor) && resuelto.nivel === nivel) {
+        error = `Es el valor que ya tiene ${nivel === 'hospital' ? 'el hospital' : 'la lista'}: cámbielo o cancele.`;
+      }
+      return { ids: { valor: 'ajuste-valor' }, errores: error ? { valor: error } : {}, definicion, nivel, resuelto, revision };
+    }
+
+    function validarFormRegia() {
+      const errores = {};
+      if (!ctx.leerFecha($('regia-fecha').value)) errores.fecha = 'Elija el día que quiere consultar.';
+      if (!buscarDefinicion($('regia-ajuste').value)) errores.ajuste = 'Elija el ajuste.';
+      return { ids: { fecha: 'regia-fecha', ajuste: 'regia-ajuste' }, errores };
+    }
+
+    const VALIDADORES = Object.freeze({ 'form-ajuste': validarFormAjuste, 'form-regia': validarFormRegia });
+
+    function guardarCambio() {
+      const { errores, definicion, nivel, resuelto, revision } = validarFormAjuste();
+      const enHospital = nivel === 'hospital';
       const porque = $('ajuste-porque').value.trim();
-      mostrarErrorCampo('ajuste-valor', revision.error || null);
-      if (revision.error) {
+      mostrarErrorCampo('ajuste-valor', errores.valor || null);
+      if (errores.valor) {
         $('ajuste-valor').focus();
         return;
       }
@@ -369,11 +419,6 @@
         // El aviso del formulario es role="alert": no hace falta además el aviso breve.
         pintar('#ajuste-frenado');
         $('ajuste-porque').value = porque;
-        return;
-      }
-      if (JSON.stringify(intento) === JSON.stringify(resuelto.valor) && resuelto.nivel === nivel) {
-        mostrarErrorCampo('ajuste-valor', `Es el valor que ya tiene ${enHospital ? 'el hospital' : 'la lista'}: cámbielo o cancele.`);
-        $('ajuste-valor').focus();
         return;
       }
       ctx.registrarCambioAjuste(crearEntrada(definicion, nivel, { valorAnterior: resuelto.valor, valorNuevo: intento, tipo: 'cambio', resultado: 'aplicado', porque }));
@@ -465,10 +510,11 @@
       const fechaTexto = $('regia-fecha').value;
       const ajusteId = $('regia-ajuste').value;
       const fecha = ctx.leerFecha(fechaTexto);
-      mostrarErrorCampo('regia-fecha', fecha ? null : 'Elija el día que quiere consultar.');
-      mostrarErrorCampo('regia-ajuste', buscarDefinicion(ajusteId) ? null : 'Elija el ajuste.');
-      if (!fecha || !buscarDefinicion(ajusteId)) {
-        $(fecha ? 'regia-ajuste' : 'regia-fecha').focus();
+      const { errores } = validarFormRegia();
+      mostrarErrorCampo('regia-fecha', errores.fecha || null);
+      mostrarErrorCampo('regia-ajuste', errores.ajuste || null);
+      if (errores.fecha || errores.ajuste) {
+        $(errores.fecha ? 'regia-fecha' : 'regia-ajuste').focus();
         return;
       }
       const definicion = buscarDefinicion(ajusteId);
@@ -503,17 +549,20 @@
         if (evento.target.id === 'form-ajuste') guardarCambio();
         if (evento.target.id === 'form-regia') consultarRegia();
       });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale (opciones y fechas: también «change»)
       pantalla.addEventListener('change', (evento) => {
         if (evento.target.type === 'date') I.pintarLecturaFecha(evento.target);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       pantalla.addEventListener('input', (evento) => {
         if (evento.target.type === 'date') I.pintarLecturaFecha(evento.target);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
     }
 
     const reiniciar = () => Object.assign(estado, { editando: null, frenado: null, consulta: null, intento: null });
 
-    return Object.freeze({ pintar, conectarEventos, aplicarAtajo, reiniciar });
+    return Object.freeze({ pintar, conectarEventos, aplicarAtajo, reiniciar, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaAjustes = Object.freeze({ crear });

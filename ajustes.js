@@ -22,7 +22,8 @@
   const NOMBRES_NIVEL = crearMapa({ persona: 'Persona', lista: 'Lista', hospital: 'Hospital', especialidad: 'Especialidad', fabrica: 'Fábrica' });
   const TIPOS_CAMBIO = crearMapa({ cambio: 'Cambio', restablecimiento: 'Restablecimiento' });
   const RESULTADOS = crearMapa({ aplicado: 'Aplicado', frenado: 'Frenado por un límite de seguridad' });
-  const PAPELES = Object.freeze(['postgradista', 'tratante']);
+  const PAPEL_ADMINISTRADOR = 'administrador';
+  const PAPELES = Object.freeze(['postgradista', 'tratante', PAPEL_ADMINISTRADOR]);
 
   // Rango del campo (forma), distinto del límite de seguridad (que se frena y se anota).
   const RANGOS = crearMapa({
@@ -109,21 +110,32 @@
     return 'Lo cambia el equipo de QUIRO.';
   }
 
-  const MOTIVO_ES_DE_LA_LISTA = 'Es de cada lista: lo cambia su tratante titular, con «Gestionar como el hospital» apagado.';
+  const MOTIVO_ES_DE_LA_LISTA = 'Es de cada lista: lo cambia su tratante titular.';
+  const MOTIVO_OTRO_HOSPITAL = 'Usted administra otro hospital: este no.';
+
+  // loop_035 (§3.2, D-113 (2), P3): quien administra el hospital de la lista (quien.hospitalId) cambia en el nivel hospital;
+  // lo que es solo de lista sigue con el titular. Falla cerrado: sin hospital de la lista, es «otro hospital».
+  function calcularPermisoAdministrador(niveles, quien) {
+    const suyo = typeof quien.hospitalId === 'string' && quien.hospitalId !== '' && quien.administraHospitalId === quien.hospitalId;
+    if (!suyo) return { nivel: null, motivo: MOTIVO_OTRO_HOSPITAL };
+    return niveles.includes('hospital') ? { nivel: 'hospital', motivo: '' } : { nivel: null, motivo: MOTIVO_ES_DE_LA_LISTA };
+  }
 
   function calcularPermisoCambio(definicion, quien) {
     if (!PAPELES.includes(quien.papel)) throw new Error(`El papel «${quien.papel}» no existe`);
     if (definicion.cambiaEn === 'equipo') {
       return { nivel: null, motivo: 'Se cambia en «Equipo»: solo el tratante titular, con registro y aviso al equipo.' };
     }
+    const niveles = definicion.niveles || [];
+    if (quien.papel === PAPEL_ADMINISTRADOR) return calcularPermisoAdministrador(niveles, quien);
     // loop_031 (§6.4): con la lista en solo lectura por cobertura, el motivo lo pone quien llama
     if (quien.soloMirar) return { nivel: null, motivo: quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus ajustes hasta que alguien la reciba.' };
-    const niveles = definicion.niveles || [];
-    // loop_032 (§2.1): «Gestionar como el hospital» solo vale en un hospital que adoptó QUIRO y para el titular; si no,
-    // la clave se ignora (defensa en la regla, no solo en la vista). En el Docente sigue D-56 caso 5 (P-1).
-    if (quien.gestionaHospital && quien.hospitalAdopto && quien.esTitular) {
-      return niveles.includes('hospital') ? { nivel: 'hospital', motivo: '' } : { nivel: null, motivo: MOTIVO_ES_DE_LA_LISTA };
+    // loop_035 (D-113 (2)): con la lista bajo el hospital, nada con nivel hospital se cambia desde la lista (ninguno liberado)
+    if (quien.listaBajoHospital && niveles.includes('hospital')) {
+      return { nivel: null, motivo: `Lo fija ${quien.nombreHospital || 'el hospital'}: lo cambia quien administra QUIRO por el hospital.` };
     }
+    // loop_035, tanda 2d (§2.6; D-106): el interruptor de la maqueta se quitó (una clave suya que llegue se ignora). El
+    // nivel hospital lo cambia quien lo administra (arriba). En el Docente sigue D-56 caso 5 (P-1).
     const noPorLista = Boolean(definicion.limite && definicion.limite.porLista === false);
     // Si el hospital no adoptó QUIRO, lo del hospital se cambia en la lista; los límites de seguridad igual mandan (D-56).
     const enLista = niveles.includes('lista') || (!quien.hospitalAdopto && niveles.includes('hospital') && !noPorLista);
@@ -203,9 +215,15 @@
   // así que un «cambio» aplicado con antes = después era heredado; el registro lo dice para que no parezca un error.
   const PROPIO_DE_NIVEL = crearMapa({ persona: 'propio de la persona', lista: 'propio de la lista', hospital: 'propio del hospital', especialidad: 'propio de la especialidad' });
 
+  // loop_033 (D-135): un intento frenado no se lee como hecho: «Pidió: … No se aplicó: … Sigue en …».
+  const cerrarConPunto = (texto) => (/[.!?]$/.test(texto) ? texto : `${texto}.`);
+
   function describirAntesDespues(definicion, entrada) {
     const antes = formatearValor(definicion, entrada.valorAnterior);
     const despues = formatearValor(definicion, entrada.valorNuevo);
+    if (entrada.resultado === 'frenado') {
+      return `Pidió: ${antes} → ${despues}. No se aplicó: ${cerrarConPunto(String(entrada.motivoFreno || '').trim())} Sigue en ${antes}.`;
+    }
     const fijaLoHeredado = entrada.tipo === 'cambio' && entrada.resultado === 'aplicado'
       && JSON.stringify(entrada.valorAnterior) === JSON.stringify(entrada.valorNuevo) && esClave(PROPIO_DE_NIVEL, entrada.nivel);
     return fijaLoHeredado ? `${antes} (heredado) → ${despues} (${PROPIO_DE_NIVEL[entrada.nivel]})` : `${antes} → ${despues}`;
@@ -330,7 +348,10 @@
     return (cambios || []).filter(esDelLugar).sort((a, b) => b.cuando.localeCompare(a.cuando));
   }
 
-  const puedeVerCambios = (quien) => Boolean(quien && (quien.esTitular || quien.esResponsable));
+  // loop_035 (§3.3): y quien administra el hospital de la lista (los del hospital); el de otro hospital, no (B1)
+  const administraEsteHospital = (quien) => quien.papel === PAPEL_ADMINISTRADOR && typeof quien.hospitalId === 'string' && quien.hospitalId !== ''
+    && quien.administraHospitalId === quien.hospitalId;
+  const puedeVerCambios = (quien) => Boolean(quien && (administraEsteHospital(quien) || (quien.papel !== PAPEL_ADMINISTRADOR && (quien.esTitular || quien.esResponsable))));
 
   function contarPorMarca(catalogo) {
     return catalogo.reduce((cuenta, d) => Object.assign(cuenta, { [d.marca]: (cuenta[d.marca] || 0) + 1 }), {});

@@ -406,6 +406,13 @@
     return cuenta;
   }
 
+  // loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §7.5; D-112): las especialidades de las listas del hospital (catálogo y creadas),
+  // sin repetir, en el orden del catálogo de especialidades. El filtro de «Plantillas por cirugía» muestra solo estas.
+  function listarEspecialidadesDelHospital(definiciones, hospitalId, especialidades) {
+    const usadas = new Set((definiciones || []).filter((d) => d && d.hospitalId === hospitalId).map((d) => d.especialidadId));
+    return Object.keys(especialidades || {}).filter((id) => usadas.has(id));
+  }
+
   function listarCirugiasConPlantillas(plantillas, cirugias, especialidadId) {
     const cuentas = new Map();
     (plantillas || []).forEach((p) => {
@@ -467,6 +474,7 @@
     buscarPlantillas,
     filtrarPlantillas,
     contarPorEspecialidad,
+    listarEspecialidadesDelHospital,
     listarCirugiasConPlantillas,
     resolverFiltroCirugia,
     esPlantillaHospitalValida,

@@ -168,7 +168,10 @@
       }
     }
 
-    function enviar() {
+    // loop_033 (D-126, F17): validador sin efectos; las claves son los ids de los campos, con el resumen de arriba
+    const IDS_LLAMADA = Object.freeze(Object.fromEntries(['llamada-resultado', 'llamada-guion', 'llamada-antiagregante-dias'].map((id) => [id, id])));
+
+    function revisarLlamada() {
       const antiagregante = leerAntiagregante();
       const paciente = ctx.obtenerVista(vista.pacienteAbiertoId);
       const aplica = R.calcularIndicacionAntiagregante(antiagregante, paciente.quirofano.fecha, AJ).aplica;
@@ -179,6 +182,14 @@
       if (resultado.antiagregante) errores['llamada-guion'] = resultado.antiagregante;
       const errorDias = antiagregante.toma === true ? R.validarDiasAntiagregante(antiagregante.diasTexto) : null;
       if (errorDias) errores['llamada-antiagregante-dias'] = errorDias;
+      return { ids: IDS_LLAMADA, errores, resumen: 'llamada-resumen', antiagregante, paciente, datos };
+    }
+
+    // La ficha (que tiene los oyentes) los reúne con los suyos y los de desenlace
+    const VALIDADORES = Object.freeze({ 'form-llamada': revisarLlamada });
+
+    function enviar() {
+      const { errores, antiagregante, paciente, datos } = revisarLlamada();
       I.pintarErroresFormulario($('form-llamada'), { enviado: true, tocados: new Set() }, errores);
       I.mostrarErrorCampo('llamada-guion', errores['llamada-guion'] || null);
       if (Object.keys(errores).length > 0) {
@@ -249,7 +260,7 @@
       if (destino) destino.focus();
     }
 
-    return Object.freeze({ crearBloque, enviar, alCambiar, armarGuion, describirAntiagregante });
+    return Object.freeze({ crearBloque, enviar, alCambiar, armarGuion, describirAntiagregante, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaLlamada = Object.freeze({ crear });

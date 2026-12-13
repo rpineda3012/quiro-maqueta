@@ -16,7 +16,11 @@
 
   const crearMapa = (objeto) => Object.freeze(Object.assign(Object.create(null), objeto));
   const esClave = (mapa, clave) => typeof clave === 'string' && Object.hasOwn(mapa, clave);
-  const TIPOS_COBERTURA = crearMapa({ hospital: 'hospital', plan: 'plan', gracia: 'gracia', prueba: 'prueba', soloLectura: 'soloLectura' });
+  // loop_034 (§5.5; D-129): «espera», la lista que espera a su tratante titular (no es solo lectura: se preparan tablas y equipo)
+  // loop_035 (§4.3; D-121 (3)): «porConfirmar», la lista de un hospital en piloto que espera la confirmación de quien lo
+  // administra (no es solo lectura y no gasta la prueba de nadie)
+  const TIPOS_COBERTURA = crearMapa({ hospital: 'hospital', porConfirmar: 'porConfirmar', plan: 'plan', gracia: 'gracia', prueba: 'prueba', espera: 'espera',
+    soloLectura: 'soloLectura' });
   const MOTIVOS_SOLO_LECTURA = crearMapa({ graciaVencida: 'graciaVencida', pruebaVencida: 'pruebaVencida', sinPrueba: 'sinPrueba' });
   const ESTADOS_PLAN = crearMapa({ vigente: 'vigente', pagoFallido: 'pagoFallido' });
 
@@ -60,7 +64,10 @@
     return armar(TIPOS_COBERTURA.soloLectura, { motivo: MOTIVOS_SOLO_LECTURA.graciaVencida, terminoEl: finGracia, pagoFallidoEl });
   }
 
-  // entrada = { hospital: { nombre, adoptoQuiro }, prueba: { inicio } | null, plan: { estado, desde, pagoFallidoEl } | null }
+  // entrada = { hospital: { nombre }, prueba: { inicio } | null, plan: { estado, desde, pagoFallidoEl } | null,
+  //   esperando?: la lista espera que su titular la acepte (loop_034, §5.5),
+  //   cubiertaPorHospital?: convenio y lista confirmada; porConfirmarPiloto?: piloto y lista por confirmar (loop_035, §4.3:
+  //   las calcula app.js; la cobertura no conoce el modelo del hospital) }
   function calcularCobertura(entrada, hoy, reglas) {
     exigirHoy(hoy);
     const diasPrueba = exigirNumero(reglas, 'diasPrueba');
@@ -68,8 +75,10 @@
     const avisoDesde = exigirNumero(reglas, 'diasAvisoFinCobertura');
     const e = entrada || {};
     if (!e.hospital || typeof e.hospital !== 'object') throw new Error('La cobertura necesita el hospital de la lista');
-    if (e.hospital.adoptoQuiro) return armar(TIPOS_COBERTURA.hospital); // 1
+    if (e.cubiertaPorHospital === true) return armar(TIPOS_COBERTURA.hospital); // 1
+    if (e.porConfirmarPiloto === true) return armar(TIPOS_COBERTURA.porConfirmar); // loop_035: antes de la 2
     if (e.plan) return calcularCoberturaPlan(e.plan, hoy, diasGracia, avisoDesde); // 2 a 4
+    if (!e.prueba && e.esperando === true) return armar(TIPOS_COBERTURA.espera); // loop_034: antes de la 7
     if (!e.prueba) return armar(TIPOS_COBERTURA.soloLectura, { motivo: MOTIVOS_SOLO_LECTURA.sinPrueba }); // 7
     const inicio = leerFechaObligatoria(e.prueba.inicio, 'de inicio de la prueba');
     // Q4-3: una prueba que «empieza» en el futuro solo sale de un guardado tocado: cuenta como usada (falla cerrado, sin fecha)
@@ -86,14 +95,18 @@
   const DETALLE_HOSPITAL = 'Lo confirma quien administra QUIRO en el hospital.';
   // §6.1: el motivo que dicen los ajustes, las tablas y el equipo cuando la lista está en solo lectura por su cobertura
   const TEXTO_SOLO_LECTURA = 'La lista está en solo lectura: su cobertura terminó. Se ve todo; no se cambia nada.';
+  const TEXTO_ESPERA = 'Esperando que el tratante acepte'; // D-129, literal
+  // loop_035 (§4.3; D-121 (4)): los médicos nunca ven la cuenta regresiva del piloto
+  const DETALLE_POR_CONFIRMAR = 'Mientras dure el piloto, la lista funciona sin gastar la prueba de nadie.';
 
   // Q4-6: el nombre va entre paréntesis tras «quien es titular»: así ningún texto arma artículo ni género («Dr.»/«Dra.»)
   const quienEsTitular = (nombre) => `quien es titular (${nombre})`;
 
   // R3-2 (objetivo 4): una prueba vencida se lee «ya se usó», con la fecha en que terminó si se conoce
   function describirSoloLectura(c, titular, esTitular, diasGracia) {
-    const comoVolver = esTitular ? 'contrate el plan, o que el hospital la cubra con un contrato'
-      : `que contrate el plan ${quienEsTitular(titular)}, o que el hospital la cubra con un contrato`;
+    // loop_041, paso 3b (R-2; D-154): las mismas palabras que la pantalla y el botón «Elegir Pro»
+    const comoVolver = esTitular ? 'elija Pro, o que el hospital la cubra con un contrato'
+      : `que elija Pro ${quienEsTitular(titular)}, o que el hospital la cubra con un contrato`;
     const yaSeUso = esTitular ? 'Su prueba ya se usó' : `La prueba de ${quienEsTitular(titular)} ya se usó`;
     const titulos = {
       [MOTIVOS_SOLO_LECTURA.pruebaVencida]: () => (c.terminoEl ? `${yaSeUso}: terminó el ${fechaLegible(c.terminoEl)}` : yaSeUso),
@@ -114,16 +127,20 @@
     switch (c.tipo) {
       case TIPOS_COBERTURA.hospital:
         return { corto: 'Cubierta por el hospital', titulo: `Cubierta por ${x.nombreHospital}`, detalle: DETALLE_HOSPITAL, comoVolver: null };
+      case TIPOS_COBERTURA.porConfirmar:
+        return { corto: `Por confirmar por ${x.nombreHospital}`, titulo: `Por confirmar por ${x.nombreHospital}`, detalle: DETALLE_POR_CONFIRMAR, comoVolver: null };
       case TIPOS_COBERTURA.plan:
         return { corto: 'Plan vigente', titulo: x.esTitular ? 'Plan vigente' : `Plan vigente de ${quienEsTitular(titular)}`, detalle: null, comoVolver: null };
       case TIPOS_COBERTURA.gracia:
         return { corto: `Pago fallido: ${quedan(c.diasQuedan)}`, titulo: `El pago del plan falló el ${fechaLegible(c.pagoFallidoEl)}: ${quedan(c.diasQuedan)} de gracia`,
-          detalle: null, comoVolver: x.esTitular ? 'Contrate el plan de nuevo' : avisele };
+          detalle: null, comoVolver: x.esTitular ? 'Elija Pro de nuevo' : avisele };
       case TIPOS_COBERTURA.prueba: {
         const titulo = x.esTitular ? `Prueba gratis: ${quedan(c.diasQuedan)}` : `Prueba del tratante ${titular}: ${quedan(c.diasQuedan)}`;
-        const comoVolver = c.avisar ? (x.esTitular ? `Contrate el plan antes del ${fechaLegible(c.venceEl)}` : avisele) : null;
+        const comoVolver = c.avisar ? (x.esTitular ? `Elija Pro antes del ${fechaLegible(c.venceEl)}` : avisele) : null;
         return { corto: `Prueba: ${quedan(c.diasQuedan)}`, titulo, detalle: null, comoVolver };
       }
+      case TIPOS_COBERTURA.espera:
+        return { corto: TEXTO_ESPERA, titulo: TEXTO_ESPERA, detalle: `La prueba gratis de ${contarDias(exigirNumero(x.reglas, 'diasPrueba'))} empieza cuando la acepte`, comoVolver: null };
       case TIPOS_COBERTURA.soloLectura:
         return describirSoloLectura(c, titular, x.esTitular, diasGracia);
       default:

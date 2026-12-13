@@ -5,7 +5,7 @@
 // Solo dibuja y llama funciones puras (plantillas_hospital.js, tablas_referencia.js, lector_csv.js); el texto leído de un
 // archivo entra al DOM siempre como texto (crearElemento con «texto»), nunca como HTML.
 // La crea vista_tablas.js (globalThis.QuiroVistaPlantillas.crear(ctx, deTablas)), que le pasa solo lo suyo: crearFirma,
-// obtenerPermisos, pintar y puedeGestionar. Lo que el papel no puede hacer no se dibuja.
+// obtenerPermisos y pintar. Lo que el papel no puede hacer no se dibuja.
 
 (function iniciarVistaPlantillas(raiz) {
   const TODAS = 'todas';
@@ -28,41 +28,59 @@
     const cirugiasDelHospital = () => T.resolverTabla('cirugias', ctx.obtenerTablasHospital(), null);
     const materialesDelHospital = () => T.resolverTabla('materiales', ctx.obtenerTablasHospital(), null);
     const armarContexto = () => ({ hospitalId: hospitalId(), cirugias: cirugiasDelHospital(), materiales: materialesDelHospital(), cantidadMaxima: AJ.cantidadMaximaMaterial });
-    const especialidadElegida = () => estado.filtros.especialidadId || ctx.obtenerDefinicionLista().especialidadId;
+    // loop_034 (§7.5; D-112 (2)): el filtro muestra solo las especialidades de las listas del hospital; uno guardado con una
+    // especialidad que el hospital ya no usa vuelve a la de la lista abierta.
+    const especialidadesDelHospital = () => P.listarEspecialidadesDelHospital(ctx.listarDefiniciones(), hospitalId(), D.ESPECIALIDADES);
+    const especialidadElegida = () => {
+      const guardada = estado.filtros.especialidadId;
+      return guardada && (guardada === TODAS || especialidadesDelHospital().includes(guardada)) ? guardada : ctx.obtenerDefinicionLista().especialidadId;
+    };
     const nombreTitular = () => ctx.nombreDeCuenta(ctx.obtenerDefinicionLista().titularId);
 
     function describirNotaPermisos(permisos) {
       if (permisos.editarHospital) return null;
       const quien = ctx.obtenerQuien();
       if (quien.soloMirar) return quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
-      if (quien.hospitalAdopto) {
-        return deTablas.puedeGestionar() ? 'Las cambia quien administra QUIRO por el hospital (en la maqueta: «Gestionar como el hospital»).'
-          : 'Las cambia quien administra QUIRO por el hospital.';
-      }
+      // loop_035 (§2.6; D-106): sin el interruptor, el texto ya no lo nombra
+      if (quien.hospitalAdopto) return 'Las cambia quien administra QUIRO por el hospital.';
       return `Las edita ${nombreTitular()} desde la lista, porque este hospital no adoptó QUIRO.`;
     }
 
     // ---------- Filtros (D-75) ----------
+    // loop_034 (§7.5; D-112 (1)): el rótulo dice qué es el número y cada botón dice de qué son sus plantillas
+    const ROTULO_ESPECIALIDAD = 'Especialidad (el número es cuántas plantillas hay)';
+    // Lo que se oye después del número: « plantillas de Cirugía general» o « plantillas en total»
+    const describirTrasNumero = (n, id, texto) => ` ${n === 1 ? 'plantilla' : 'plantillas'}${id === TODAS ? ' en total' : ` de ${texto}`}`;
+
+    // Hasta D.UMBRAL_OPCIONES_BOTONES especialidades, los botones de siempre (más «Todas»); desde la sexta, una desplegable
+    // igual a la de «Cirugía» (D-112 (2), D-125).
+    function crearFiltroEspecialidad(cuentas, elegida) {
+      const opcionesEsp = [[TODAS, 'Todas'], ...especialidadesDelHospital().map((id) => [id, D.ESPECIALIDADES[id]])];
+      if (opcionesEsp.length - 1 > D.UMBRAL_OPCIONES_BOTONES) {
+        return crearElemento('div', { clase: 'rejilla-campos' }, [I.crearEleccion({ id: 'plantillas-especialidad', leyenda: ROTULO_ESPECIALIDAD, valor: elegida, vacio: null,
+          opciones: opcionesEsp.map(([id, texto]) => ({ valor: id, texto: `${texto} (${cuentas[id] || 0})` })), ancho: 'largo' })]);
+      }
+      return crearElemento('div', { clase: 'filtro-bloque' }, [
+        crearElemento('p', { clase: 'filtro-titulo', id: 'plantillas-esp-rotulo', texto: ROTULO_ESPECIALIDAD }),
+        crearElemento('div', { clase: 'segmentado', role: 'group', 'aria-labelledby': 'plantillas-esp-rotulo' }, opcionesEsp.map(([id, texto]) =>
+          crearElemento('button', { type: 'button', clase: 'segmento', 'data-plantillas-especialidad': id, 'aria-pressed': elegida === id ? 'true' : 'false' }, [
+            texto, I.oculto(': '), crearElemento('span', { clase: 'cuenta', texto: String(cuentas[id] || 0) }), I.oculto(describirTrasNumero(cuentas[id] || 0, id, texto))]))),
+      ]);
+    }
+
     function crearTarjetaFiltros(plantillas, cirugias) {
       const cuentas = P.contarPorEspecialidad(plantillas, cirugias, D.ESPECIALIDADES);
       const elegida = especialidadElegida();
-      const opcionesEsp = [[TODAS, 'Todas'], ...Object.entries(D.ESPECIALIDADES)];
       const conPlantillas = P.listarCirugiasConPlantillas(plantillas, cirugias, elegida);
       const totalCirugias = conPlantillas.reduce((n, c) => n + c.cuenta, 0);
-      const opcionesCirugia = [crearElemento('option', { value: TODAS, texto: `Todas las cirugías (${totalCirugias})` }),
-        ...conPlantillas.map((c) => crearElemento('option', { value: c.id, texto: `${c.nombre} (${c.cuenta})` }))];
-      const cirugia = crearCampo({ id: 'plantillas-cirugia', etiqueta: 'Cirugía', tipo: 'select', opcionesSelect: opcionesCirugia, valor: estado.filtros.cirugiaId,
-        ancho: 'largo' });
+      // loop_034 (E19, D-125): pocas cirugías con plantilla, botones; muchas, desplegable (siempre con «Todas las cirugías»)
+      const cirugia = I.crearEleccion({ id: 'plantillas-cirugia', leyenda: 'Cirugía', valor: estado.filtros.cirugiaId, vacio: null, ancho: 'largo',
+        opciones: [{ valor: TODAS, texto: `Todas las cirugías (${totalCirugias})` }, ...conPlantillas.map((c) => ({ valor: c.id, texto: `${c.nombre} (${c.cuenta})` }))] });
       const busqueda = crearCampo({ id: 'plantillas-buscar', etiqueta: 'Buscar plantilla', tipo: 'search', opcional: true, valor: estado.filtros.texto,
         pista: 'Por nombre de la plantilla o de la cirugía.', ancho: 'largo' });
       // loop_030 (§4.6): la especialidad (píldoras) en su renglón; cirugía y búsqueda, a medias en una rejilla
       return crearElemento('div', { clase: 'tarjeta tarjeta--filtros-plantillas', id: 'plantillas-filtros' }, [
-        crearElemento('div', { clase: 'filtro-bloque' }, [
-          crearElemento('p', { clase: 'filtro-titulo', id: 'plantillas-esp-rotulo', texto: 'Especialidad' }),
-          crearElemento('div', { clase: 'segmentado', role: 'group', 'aria-labelledby': 'plantillas-esp-rotulo' }, opcionesEsp.map(([id, texto]) =>
-            crearElemento('button', { type: 'button', clase: 'segmento', 'data-plantillas-especialidad': id, 'aria-pressed': elegida === id ? 'true' : 'false' }, [
-              texto, crearElemento('span', { clase: 'cuenta', texto: String(cuentas[id] || 0) }), I.oculto(cuentas[id] === 1 ? ' plantilla' : ' plantillas')]))),
-        ]),
+        crearFiltroEspecialidad(cuentas, elegida),
         crearElemento('div', { clase: 'rejilla-campos' }, [cirugia, busqueda]),
       ]);
     }
@@ -335,10 +353,10 @@
     const repintarResultados = () => $('plantillas-resultados').replaceChildren(...crearResultados(deTablas.obtenerPermisos()));
 
     // ---------- Acciones ----------
-    function elegirEspecialidad(id) {
+    function elegirEspecialidad(id, enfocar) {
       if (id !== TODAS && !Object.hasOwn(D.ESPECIALIDADES, id)) return;
       Object.assign(estado.filtros, { especialidadId: id, cirugiaId: TODAS }); // cambiar de especialidad vuelve la cirugía a «Todas»
-      pintar(`[data-plantillas-especialidad="${id}"]`);
+      pintar(enfocar || `[data-plantillas-especialidad="${id}"]`);
     }
 
     function quitarFiltros() {
@@ -381,13 +399,29 @@
 
     // Cada error junto a su casilla y el foco en la primera. El del material de un renglón (retirado o repetido) va con su
     // cantidad: el nombre no es una casilla.
-    function mostrarErrores(errores) {
+    // [idCampo, mensaje] de cada casilla del formulario, con el error que le toca (o vacío)
+    function repartirErrores(errores) {
       const avisos = [['plantilla-h-nombre', errores.nombre], ['plantilla-h-cirugia', errores.cirugiaId]];
       estado.form.borrador.items.forEach((_, i) => {
         const r = (errores.renglones && errores.renglones[i]) || {};
         avisos.push([`plantilla-h-quienPone-${i}`, r.quienPone], [`plantilla-h-cantidad-${i}`, [r.materialId, r.cantidad].filter(Boolean).join(' ')], [`plantilla-h-nota-${i}`, r.nota]);
       });
       avisos.push(['plantilla-h-material', errores.items]);
+      return avisos;
+    }
+
+    // loop_033 (D-126, F32): validador sin efectos (lee el borrador, que anotarEnBorrador tiene al día). Claves = ids.
+    function revisarFormPlantilla() {
+      if (!estado.form) return { ids: {}, errores: {} };
+      const errores = P.validarPlantilla(estado.form.borrador, obtenerTabla(), armarContexto(), estado.form.id || undefined) || {};
+      const avisos = repartirErrores(errores);
+      return { ids: Object.fromEntries(avisos.map(([id]) => [id, id])), errores: Object.fromEntries(avisos.filter(([, m]) => m)) };
+    }
+
+    const VALIDADORES = Object.freeze({ 'form-plantilla-hospital': revisarFormPlantilla });
+
+    function mostrarErrores(errores) {
+      const avisos = repartirErrores(errores);
       avisos.forEach(([id, mensaje]) => mostrarErrorCampo(id, mensaje || null));
       const primero = avisos.find(([, mensaje]) => mensaje);
       if (primero) $(primero[0]).focus();
@@ -548,11 +582,16 @@
     function atenderCambio(control) {
       if (control.id === 'plantillas-csv-archivo') {
         if (puedeEditar()) leerArchivo(control);
-      } else if (control.id === 'plantillas-cirugia') {
+      } else if (control.name === 'plantillas-cirugia') {
+        // loop_034 (E19): botones o desplegable, los dos con name = id
         estado.filtros.cirugiaId = control.value;
         repintarResultados();
-      } else if (control.closest('#form-plantilla-hospital')) anotarEnBorrador(control);
-      else return false;
+      } else if (control.name === 'plantillas-especialidad') {
+        elegirEspecialidad(control.value, '#plantillas-especialidad');
+      } else if (control.closest('#form-plantilla-hospital')) {
+        anotarEnBorrador(control);
+        I.atenderCorreccion({ target: control }, VALIDADORES); // loop_033 (D-126): vista_tablas le pasa los eventos de su formulario
+      } else return false;
       return true;
     }
 
@@ -560,8 +599,10 @@
       if (control.id === 'plantillas-buscar') {
         estado.filtros.texto = control.value;
         repintarResultados();
-      } else if (control.closest('#form-plantilla-hospital')) anotarEnBorrador(control);
-      else return false;
+      } else if (control.closest('#form-plantilla-hospital')) {
+        anotarEnBorrador(control);
+        I.atenderCorreccion({ target: control }, VALIDADORES);
+      } else return false;
       return true;
     }
 
@@ -574,7 +615,7 @@
       Object.assign(estado, { form: null, csv: null });
     }
 
-    return Object.freeze({ crearSeccion, atenderClic, atenderEnvio, atenderCambio, atenderEntrada, reiniciar, cerrarAbierto });
+    return Object.freeze({ crearSeccion, atenderClic, atenderEnvio, atenderCambio, atenderEntrada, reiniciar, cerrarAbierto, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaPlantillas = Object.freeze({ crear });

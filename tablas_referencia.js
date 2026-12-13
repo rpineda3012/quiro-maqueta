@@ -51,7 +51,7 @@
   const ORIGENES_NUEVOS = Object.freeze(['manual', 'csv', 'propuesta']);
   const VERSIONES_CIE = crearMapa({
     cie10: Object.freeze({ nombre: 'CIE-10', elegible: true }),
-    cie11: Object.freeze({ nombre: 'CIE-11', elegible: false, nota: 'llega con el producto' }),
+    cie11: Object.freeze({ nombre: 'CIE-11', elegible: false, nota: 'llegará más adelante' }),
   });
   const VERSION_CIE_INICIAL = 'cie10';
   const MOTIVO_SIEMPRE_OFRECIDO = 'otra';
@@ -62,7 +62,8 @@
   const MOMENTO_CON_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
   // En el CSV se acepta «casa comercial» además de las claves de M.QUIENES_PONEN.
   const QUIEN_PONE_CSV = crearMapa({ casa: 'casa', 'casa comercial': 'casa', hospital: 'hospital', paciente: 'paciente' });
-  const PAPELES = Object.freeze(['postgradista', 'tratante']);
+  const PAPEL_ADMINISTRADOR = 'administrador';
+  const PAPELES = Object.freeze(['postgradista', 'tratante', PAPEL_ADMINISTRADOR]);
 
   function exigirTipo(tipo) {
     if (!esClave(TABLAS, tipo)) throw new Error(`La tabla «${tipo}» no existe`);
@@ -163,16 +164,28 @@
     return [...delHospital, ...deLaLista];
   }
 
-  const listarOfrecibles = (visibles) => visibles.filter((e) => e.estado === 'activo');
+  // loop_035 (§3.4): un elemento de la lista con «unidoA» ya está en el catálogo del hospital: no se ofrece, y lo que se
+  // escribe con su nombre usa para lo nuevo el del catálogo. En lo viejo sigue nombrándose como se escribió.
+  const estaUnido = (e) => typeof e.unidoA === 'string' && e.unidoA !== '';
+  const listarOfrecibles = (visibles) => visibles.filter((e) => e.estado === 'activo' && !estaUnido(e));
   const buscarElemento = (visibles, id) => visibles.find((e) => e.id === id) || null;
   const mismoNombre = (a, b) => R.normalizarTexto(a) === R.normalizarTexto(b);
   const buscarPorNombre = (visibles, nombre) => visibles.find((e) => mismoNombre(e.nombre, nombre)) || null;
+  const seguirUnion = (visibles, e) => (e && estaUnido(e) ? buscarElemento(visibles, e.unidoA) || e : e);
+
+  // Lo que se ofrece para lo nuevo con ese nombre: el activo que se llama así o, si se llama así uno unido, su destino.
+  function buscarOfreciblePorNombre(visibles, nombre) {
+    const ofrecido = buscarPorNombre(listarOfrecibles(visibles), nombre);
+    if (ofrecido) return ofrecido;
+    const destino = seguirUnion(visibles, visibles.find((e) => estaUnido(e) && mismoNombre(e.nombre, nombre)) || null);
+    return destino && !estaUnido(destino) && destino.estado === 'activo' ? destino : null;
+  }
 
   // Lo que se escribe (o elige) para un registro nuevo: el texto se guarda siempre; el id, solo si es un elemento activo.
   // Así un tipo de examen escrito a mano queda como texto del registro y no entra a la tabla.
   function vincularTexto(visibles, texto) {
     const limpio = String(texto === undefined || texto === null ? '' : texto).trim();
-    const elemento = buscarPorNombre(listarOfrecibles(visibles), limpio);
+    const elemento = buscarOfreciblePorNombre(visibles, limpio);
     return { texto: limpio, id: elemento ? elemento.id : null };
   }
 
@@ -185,7 +198,7 @@
   // ofrece: se quita del borrador), libre (escrito a mano, sin vínculo) o vacío. Si hay uno activo con ese nombre, manda.
   function clasificarTextoElegido(visibles, texto) {
     if (estaVacio(texto)) return { estado: 'vacio', elemento: null };
-    const activo = buscarPorNombre(listarOfrecibles(visibles || []), texto);
+    const activo = buscarOfreciblePorNombre(visibles || [], texto);
     if (activo) return { estado: 'activo', elemento: activo };
     const retirado = buscarPorNombre(visibles || [], texto);
     return retirado ? { estado: 'retirado', elemento: retirado } : { estado: 'libre', elemento: null };
@@ -256,8 +269,11 @@
   const describirCreacion = (tipo, elemento, origen, opciones) => {
     let detalle = tipo === 'materiales' ? ` (lo pone: ${describirQuienPone(elemento.quienPone)})` : '';
     if (pideEspecialidad(tipo, opciones)) detalle = ` (especialidad: ${opciones.especialidades[elemento.especialidadId]})`;
-    return origen === 'propuesta' ? `Se aceptó el material propuesto «${elemento.nombre}»${detalle}` : `Se creó «${elemento.nombre}»${detalle}`;
+    return origen === 'propuesta' ? `Se aceptó ${PROPUESTO_POR_TIPO[tipo]} «${elemento.nombre}»${detalle}` : `Se creó «${elemento.nombre}»${detalle}`;
   };
+  // loop_035 (§3.4): el catálogo del hospital acepta también cirugías y tipos de examen propuestos por una lista
+  const PROPUESTO_POR_TIPO = crearMapa({ materiales: 'el material propuesto', cirugias: 'la cirugía propuesta', tiposExamen: 'el tipo de examen propuesto',
+    motivos: 'el motivo propuesto' });
 
   function exigirAlta(tipo, nivelId, firma, origen) {
     exigirTipo(tipo);
@@ -449,22 +465,43 @@
   }
 
   // ---------- Permisos (§4; decisión 2 reinterpretada y precisiones del Director) ----------
-  // quien = ctx.obtenerQuien() de app.js. opciones = { gestionHospital (interruptor de la maqueta), nombreTitular }.
+  // quien = ctx.obtenerQuien() de app.js. opciones = { nombreTitular, nombreHospital }.
   // Solo el tratante titular edita las tablas de la lista (tampoco la responsable de una autogestionada). Lo del hospital:
-  // con el interruptor en un hospital que adoptó QUIRO, o el titular desde la lista si el hospital no lo adoptó.
+  // quien lo administra, o el titular desde la lista si el hospital no adoptó QUIRO. loop_035, tanda 2d (§2.6; D-106): el
+  // interruptor de la maqueta se quitó (una clave suya que llegue se ignora).
+  // loop_035 (§3.2, D-113 (2) y (4)): quien administra el hospital de la lista (quien.hospitalId) edita lo del hospital y
+  // nada de la lista; con la lista bajo el hospital (convenio y lista confirmada) nadie edita sus tablas propias, también
+  // el titular propone y lo propuesto lo resuelve el administrador en su cola. Falla cerrado: sin el papel, sin hospital.
+  const MOTIVO_OTRO_HOSPITAL = 'Usted administra otro hospital: este no.';
+  const MOTIVO_LISTA_ADMINISTRADOR = 'Las tablas de cada lista no se muestran al administrador: el catálogo es del hospital.';
+
+  function calcularPermisosAdministrador(quien) {
+    const suyo = !estaVacio(quien.hospitalId) && quien.administraHospitalId === quien.hospitalId;
+    return {
+      editarLista: false,
+      editarHospital: suyo,
+      proponerMaterial: false,
+      resolverPropuesto: false,
+      motivoLista: suyo ? MOTIVO_LISTA_ADMINISTRADOR : MOTIVO_OTRO_HOSPITAL,
+      motivoHospital: suyo ? null : MOTIVO_OTRO_HOSPITAL,
+    };
+  }
+
   function calcularPermisosTablas(quien, opciones) {
     if (!quien || !PAPELES.includes(quien.papel)) throw new Error(`El papel «${quien ? quien.papel : ''}» no existe`);
+    if (quien.papel === PAPEL_ADMINISTRADOR) return calcularPermisosAdministrador(quien);
     const o = opciones || {};
     const titular = estaVacio(o.nombreTitular) ? 'el tratante titular' : o.nombreTitular;
-    const gestionHospital = Boolean(o.gestionHospital) && Boolean(quien.hospitalAdopto);
+    const hospital = estaVacio(o.nombreHospital) ? 'el hospital' : o.nombreHospital;
     const soloMirar = Boolean(quien.soloMirar);
-    const editarLista = !soloMirar && !gestionHospital && Boolean(quien.esTitular);
-    const editarHospital = gestionHospital || (!quien.hospitalAdopto && !soloMirar && Boolean(quien.esTitular));
+    const bajoHospital = Boolean(quien.listaBajoHospital);
+    const editarLista = !soloMirar && !bajoHospital && Boolean(quien.esTitular);
+    const editarHospital = !quien.hospitalAdopto && !soloMirar && Boolean(quien.esTitular);
     let motivoLista = null;
     // loop_031 (§6.4): solo lectura por cobertura trae su propio motivo
     const motivoSoloMirar = quien.motivoSoloMirar || 'La lista está solo para mirar: nadie cambia sus tablas hasta que alguien la reciba.';
     if (soloMirar) motivoLista = motivoSoloMirar;
-    else if (gestionHospital) motivoLista = 'Está gestionando como el hospital: las tablas de la lista las edita su tratante titular.';
+    else if (bajoHospital) motivoLista = `Las tablas las mantiene ${hospital}: usted las usa igual. Si falta un material, escríbalo en la hoja: queda propuesto a quien administra el hospital.`;
     else if (!editarLista) motivoLista = `Las edita ${titular}. Si falta un material, escríbalo en la hoja: queda propuesto.`;
     let motivoHospital = null;
     if (!editarHospital) {
@@ -475,8 +512,8 @@
     return {
       editarLista,
       editarHospital,
-      proponerMaterial: !soloMirar && !gestionHospital && !quien.esTitular,
-      resolverPropuesto: editarLista,
+      proponerMaterial: !soloMirar && (bajoHospital || !quien.esTitular),
+      resolverPropuesto: bajoHospital ? false : editarLista,
       motivoLista,
       motivoHospital,
     };
@@ -506,7 +543,8 @@
   }
 
   // loop_025 (§12.9): por qué una fila no tiene acciones, dicho en la columna «Acciones» (matriz cerrada; gana la primera).
-  // contexto = { quien, gestionHospital, puedeGestionar, nombreTitular }.
+  // contexto = { quien, nombreTitular, nombreHospital }. loop_035, tanda 2d (§2.6, §3.2; D-106, D-113 (2)): sin el
+  // interruptor; filas del administrador y de la lista bajo el hospital.
   function describirPorQueNoSeEdita(elemento, acciones, contexto) {
     if (!elemento || estaVacio(elemento.id)) throw new Error('Falta el elemento de la tabla');
     if (!esObjetoPlano(acciones)) throw new Error('Faltan las acciones del elemento');
@@ -514,18 +552,20 @@
     const c = contexto || {};
     const q = c.quien || {};
     const titular = estaVacio(c.nombreTitular) ? 'el tratante titular' : c.nombreTitular;
-    if (q.soloMirar) return q.motivoSoloMirar ? 'Lista en solo lectura.' : 'Lista solo para mirar.';
+    const hospital = estaVacio(c.nombreHospital) ? 'el hospital' : c.nombreHospital;
+    const esAdministrador = q.papel === PAPEL_ADMINISTRADOR;
+    if (!esAdministrador && q.soloMirar) return q.motivoSoloMirar ? 'Lista en solo lectura.' : 'Lista solo para mirar.';
     if (elemento.nivel === 'lista') {
-      if (c.gestionHospital) return `Lo edita ${titular} desde la lista: apague «Gestionar como el hospital».`;
+      if (esAdministrador) return MOTIVO_LISTA_ADMINISTRADOR;
+      if (q.listaBajoHospital) return `Queda en la cola de quien administra ${hospital}.`;
       if (!q.esTitular) return `Lo edita ${titular}.`;
       return null;
     }
-    const editaHospital = q.hospitalAdopto ? Boolean(c.gestionHospital) : Boolean(q.esTitular);
+    const editaHospital = esAdministrador ? !estaVacio(q.hospitalId) && q.administraHospitalId === q.hospitalId : !q.hospitalAdopto && Boolean(q.esTitular);
     if (!editaHospital) {
+      if (esAdministrador) return MOTIVO_OTRO_HOSPITAL;
       if (!q.hospitalAdopto) return `Lo edita ${titular} desde la lista.`;
-      return c.puedeGestionar
-        ? 'Lo cambia quien administra QUIRO por el hospital (en la maqueta: «Gestionar como el hospital»).'
-        : 'Lo cambia quien administra QUIRO por el hospital.';
+      return 'Lo cambia quien administra QUIRO por el hospital.';
     }
     if (elemento.fijo && elemento.id === MOTIVO_SIEMPRE_OFRECIDO) return 'Viene con QUIRO y se ofrece siempre.';
     return null;
@@ -592,9 +632,17 @@
   const esEntradaValida = (e) => esFirmaDeTablaValida(e) && typeof e.que === 'string' && !estaVacio(e.que) && !tieneClavePeligrosa(e);
   const esEnteroONulo = (v) => v === null || Number.isInteger(v);
 
-  function esElementoValido(e, tipo) {
+  // loop_035 (§3.4, §8.3): unidoA, si está, es el id de un elemento del mismo tipo de tabla (y, con los ids del hospital,
+  // uno que existe en él: G12 del guardado 9).
+  function esUnionValida(e, tipo, idsHospital) {
+    if (!Object.hasOwn(e, 'unidoA') || e.unidoA === undefined) return true;
+    if (typeof e.unidoA !== 'string' || estaVacio(e.unidoA) || !e.unidoA.startsWith(`${TABLAS[tipo].prefijo}-`)) return false;
+    return !idsHospital || idsHospital.includes(e.unidoA);
+  }
+
+  function esElementoValido(e, tipo, idsHospital) {
     if (!esObjetoPlano(e) || tieneClavePeligrosa(e) || typeof e.id !== 'string' || estaVacio(e.id) || typeof e.nombre !== 'string' || estaVacio(e.nombre)) return false;
-    if (!esClave(ESTADOS, e.estado) || !esClave(ORIGENES, e.origen)) return false;
+    if (!esClave(ESTADOS, e.estado) || !esClave(ORIGENES, e.origen) || !esUnionValida(e, tipo, idsHospital)) return false;
     if (e.estado === 'retirado' ? !esFirmaDeTablaValida(e.retiro) : e.retiro !== null) return false;
     if (tipo === 'materiales') return esClave(M.QUIENES_PONEN, e.quienPone);
     if (tipo === 'motivos') return esClave(R.MARCAS, e.marca) && typeof e.fijo === 'boolean' && esEnteroONulo(e.fila);
@@ -608,7 +656,7 @@
     const forma = revisarFormaNombre(nombre);
     if (forma) return { accion: 'error', error: forma };
     const limpio = String(nombre).trim();
-    const igual = buscarPorNombre(visibles || [], limpio);
+    const igual = seguirUnion(visibles || [], buscarPorNombre(visibles || [], limpio));
     if (igual && igual.estado === 'retirado') {
       return { accion: 'error', error: `«${igual.nombre}» está retirado en la tabla: no se ofrece para lo nuevo. Se reactiva en Ajustes › Tablas de referencia.` };
     }
@@ -639,11 +687,13 @@
     return `${mostrados < total ? `${mostrados} de ${total} materiales de la tabla` : cuantos}; use las flechas para elegir.${nota}`;
   }
 
-  function esTablaValida(tabla, tipo) {
+  // opciones = { idsHospital } (opcional): los ids del catálogo del hospital a los que puede apuntar un unidoA
+  function esTablaValida(tabla, tipo, opciones) {
     if (!esClave(TABLAS, tipo) || !esObjetoPlano(tabla) || tieneClavePeligrosa(tabla)) return false;
     if (!Array.isArray(tabla.elementos) || !Number.isInteger(tabla.siguiente) || tabla.siguiente < 1 || !Array.isArray(tabla.historial)) return false;
+    const idsHospital = opciones && Array.isArray(opciones.idsHospital) ? opciones.idsHospital : null;
     const ids = tabla.elementos.map((e) => (esObjetoPlano(e) ? e.id : null));
-    return new Set(ids).size === ids.length && tabla.elementos.every((e) => esElementoValido(e, tipo)) && tabla.historial.every(esEntradaValida);
+    return new Set(ids).size === ids.length && tabla.elementos.every((e) => esElementoValido(e, tipo, idsHospital)) && tabla.historial.every(esEntradaValida);
   }
 
   function esTablasHospitalValidas(tablas) {

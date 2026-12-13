@@ -40,18 +40,16 @@
       <p class="contexto-servicio" data-contexto="servicio"></p>
       <p class="contexto-lista" data-contexto="lista"></p>
       <p class="contexto-hospital" data-contexto="hospital"></p>
-      <!-- Dos listas en dos hospitales (decisión 7 de loop_018): se cambia aquí, con el contexto a la vista -->
-      <div class="selector-lista">
-        <button type="button" class="boton boton--secundario boton-selector-lista" id="boton-selector-lista" aria-expanded="false" aria-controls="selector-lista-opciones">
-          <span data-icono-lucide="arrow-left-right"></span>
-          Cambiar de lista</button>
+      <!-- loop_034 (D-120 (1)): «Cambiar de lista» lleva a «Mis listas», el único lugar para ver, abrir y agregar listas -->
+      <!-- loop_035 (§2.4): en el modo administrador no se cambia de lista (app.js lo oculta) -->
+      <div class="selector-lista" id="zona-cambiar-lista">
+        <a class="boton boton--secundario boton-cambiar-lista" id="boton-cambiar-lista" href="#listas"><span data-icono-lucide="arrow-left-right"></span>Cambiar de lista</a>
         <!-- loop_027 (D-85): quién ve cada lista, al lado de donde se cambia -->
         <button type="button" class="ayuda" data-ayuda="cambiarLista" aria-expanded="false" aria-controls="panel-ayuda" aria-label="Ayuda: quién ve cada lista">?</button>
-        <ul class="selector-lista-opciones" id="selector-lista-opciones" aria-label="Sus listas" hidden></ul>
       </div>
     </div>
 
-    <nav aria-label="Secciones">
+    <nav aria-label="Secciones de la lista" id="nav-de-la-lista">
       <h2 class="nav-titulo" id="nav-lista">La lista</h2>
       <ul class="nav-lista" aria-labelledby="nav-lista">
         <!-- loop_026 (M16): cada ícono del menú va en un círculo suave de 28 px -->
@@ -77,11 +75,54 @@
       </ul>
     </nav>
 
+    <!-- loop_035 (§2.4; D-106): el menú de quien administra el hospital, solo en ese modo («Ver como») -->
+    <nav aria-label="Secciones del hospital" id="nav-hospital" hidden>
+      <h2 class="nav-titulo" id="nav-hospital-titulo">El hospital</h2>
+      <ul class="nav-lista" aria-labelledby="nav-hospital-titulo">
+        <li><a class="nav-item" href="#medicos" data-pantalla="medicos">
+          <span class="icono-circulo"><span data-icono-lucide="users"></span></span>
+          <span>Médicos y listas</span></a></li>
+        <li><a class="nav-item" href="#ajustes" data-pantalla="ajustes">
+          <span class="icono-circulo"><span data-icono-lucide="sliders-horizontal"></span></span>
+          <span>Catálogo y ajustes</span></a></li>
+        <li><a class="nav-item" href="#reportes" data-pantalla="reportes">
+          <span class="icono-circulo"><span data-icono-lucide="chart-column"></span></span>
+          <span>Reportes</span></a></li>
+        <li><a class="nav-item" href="#administracion" data-pantalla="administracion">
+          <span class="icono-circulo"><span data-icono-lucide="shield"></span></span>
+          <span>Administración</span></a></li>
+      </ul>
+    </nav>
+
+    <!-- loop_036 (§2.3; D-108 (3)): el menú del equipo de QUIRO, solo en ese modo («Ver como»). «Ajustes de QUIRO» desde la
+         tanda 2f; «Cuentas y pruebas» desde la 2g -->
+    <nav aria-label="Secciones del equipo de QUIRO" id="nav-quiro" hidden>
+      <h2 class="nav-titulo" id="nav-quiro-titulo">QUIRO</h2>
+      <ul class="nav-lista" aria-labelledby="nav-quiro-titulo">
+        <!-- loop_039, tanda 2e (DISENO_SOPORTE_QUIRO.md §7.1): «Pedidos» primero: es la pantalla de inicio del equipo de QUIRO -->
+        <li><a class="nav-item" href="#pedidos" data-pantalla="pedidos">
+          <span class="icono-circulo"><span data-icono-lucide="clipboard-check"></span></span>
+          <span>Pedidos</span></a></li>
+        <li><a class="nav-item" href="#hospitales" data-pantalla="hospitales">
+          <span class="icono-circulo"><span data-icono-lucide="clipboard-list"></span></span>
+          <span>Hospitales y clínicas</span></a></li>
+        <li><a class="nav-item" href="#parametros" data-pantalla="parametros">
+          <span class="icono-circulo"><span data-icono-lucide="sliders-horizontal"></span></span>
+          <span>Ajustes de QUIRO</span></a></li>
+        <li><a class="nav-item" href="#soporte" data-pantalla="soporte">
+          <span class="icono-circulo"><span data-icono-lucide="key-round"></span></span>
+          <span>Suscripciones</span></a></li>
+      </ul>
+    </nav>
+
     <div class="persona">
       <p>Sesión: <span id="persona-sesion"></span></p>
-      <a class="nav-item" href="#cuenta" data-pantalla="cuenta">
+      <!-- loop_036 (§2.3): el equipo de QUIRO no tiene cuenta en la maqueta (D-036-3): app.js oculta el enlace en su modo -->
+      <a class="nav-item" id="enlace-cuenta" href="#cuenta" data-pantalla="cuenta">
         <span class="icono-circulo"><span data-icono-lucide="circle-user"></span></span>
         <span>Mi cuenta</span></a>
+      <!-- loop_041, tanda 2a (DISENO_ACCESO_Y_PLAN.md §4.2, fila 34): siempre en el mismo lugar, solo con una sesión que cerrar (app.js) -->
+      <button type="button" class="boton boton--secundario boton-cerrar-sesion" id="boton-cerrar-sesion" hidden><span data-icono-lucide="log-out"></span>Cerrar sesión</button>
     </div>
   </aside>
 
@@ -98,14 +139,35 @@
         <div class="segmentado segmentado--chico" role="group" aria-labelledby="ver-como-titulo" id="ver-como">
           <button type="button" class="segmento" data-papel="postgradista" aria-pressed="true">Postgradista</button>
           <button type="button" class="segmento" data-papel="tratante" aria-pressed="false">Tratante</button>
+          <!-- loop_035 (§2.3; D-106): solo en un hospital con contrato o piloto (app.js lo muestra); loop_038 (§3.3): app.js le suma
+               el lugar de la lista abierta con su artículo («Administrador del Hospital General de Ejemplo») -->
+          <button type="button" class="segmento" data-papel="administrador" aria-pressed="false" hidden>Administrador</button>
+          <!-- loop_036 (§2.2; D-108 (3), D-036-3): el equipo de QUIRO, en cualquier hospital (no ve listas ni pacientes) -->
+          <button type="button" class="segmento" data-papel="equipoQuiro" aria-pressed="false">Equipo de QUIRO</button>
         </div>
-        <!-- loop_031: «Crear cuenta» (el alta por dos rutas) y «Simular» (la cobertura de la lista abierta, D-031-1) -->
-        <button type="button" class="boton boton--secundario" id="boton-crear-cuenta"><span data-icono-lucide="user-plus"></span>Crear cuenta</button>
+        <!-- loop_041, tanda 2a (DISENO_ACCESO_Y_PLAN.md §4.1, §4.6): «Portada» (reemplaza a «Crear mi cuenta»), «Correos de ejemplo» (el buzón
+             de la maqueta: los códigos llegan ahí, nunca a la pantalla) y «Simular» (la cobertura de la lista abierta, D-031-1) -->
+        <button type="button" class="boton boton--secundario" id="boton-portada"><span data-icono-lucide="list"></span>Portada</button>
+        <button type="button" class="boton boton--secundario" id="boton-correos" aria-expanded="false" aria-controls="panel-correos"><span data-icono-lucide="mail-plus"></span>Correos de ejemplo</button>
         <button type="button" class="boton boton--secundario" id="boton-simular" aria-expanded="false" aria-controls="panel-simular"><span data-icono-lucide="sliders-horizontal"></span>Simular</button>
         <button type="button" class="boton boton--secundario" id="boton-reiniciar"><span data-icono-lucide="rotate-ccw"></span>Reiniciar maqueta</button>
       </div>
       <div class="panel-simular" id="panel-simular" hidden></div>
+      <div class="panel-correos" id="panel-correos" role="region" aria-labelledby="correos-titulo" hidden></div>
     </div>
+
+    <!-- loop_041, tanda 2a (§4.1): la cabecera de la zona pública (antes de entrar no hay menú de la aplicación); app.js la muestra -->
+    <header class="cabecera-publica" id="cabecera-publica" hidden>
+      <a class="marca cabecera-publica-marca" href="#portada" data-pantalla-publica="portada">
+        <svg class="marca-simbolo" width="28" height="28" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="5" width="36" height="38" rx="7" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M13 17.5 L18 22.5 L28 12.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 30 H34 M14 36.5 H27" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+        <span class="marca-palabra">QUIRO</span>
+      </a>
+      <nav class="cabecera-publica-nav" aria-label="QUIRO">
+        <a class="cabecera-publica-enlace" href="#planes" data-pantalla-publica="planes">Planes</a>
+        <a class="cabecera-publica-enlace" id="cabecera-entrar" href="#entrar" data-pantalla-publica="entrar">Iniciar sesión</a>
+        <a class="cabecera-publica-enlace" id="cabecera-mis-listas" href="#listas" hidden>Ir a mis listas</a>
+      </nav>
+    </header>
 
     <!-- loop_028: el hospital de la lista abierta, a la vista en todas las pantallas (lo llena app.js) -->
     <p class="hospital-actual" id="hospital-actual"></p>
@@ -136,6 +198,8 @@
               <span data-icono-lucide="user-plus"></span>
               Anotar<span class="boton-anotar-extra"> paciente</span>
             </a>
+            <!-- loop_034 (D-129): con la lista esperando a su titular, «Anotar» se ve desactivado y aquí dice por qué -->
+            <p class="nota anotar-razon" id="anotar-razon" hidden></p>
           </div>
           <div class="tarjeta tarjeta--filtros" id="tarjeta-filtros">
             <div class="orden-bloque" id="bloque-orden">
@@ -186,8 +250,8 @@
                   <span class="campo-icono" data-icono-lucide="search"></span>
                   <!-- Duda 1 de loop_016 (loop_017): el ejemplo nombra la cirugía, que es lo que se ve en cada fila; el alcance
                        completo (también el diagnóstico) lo lee el lector de pantalla. -->
-                  <input id="busqueda" type="search" autocomplete="off" placeholder="Nombre, cédula o cirugía" aria-describedby="busqueda-alcance resultado-busqueda">
-                  <span class="visualmente-oculto" id="busqueda-alcance">Encuentra por nombre, cédula, cirugía o diagnóstico.</span>
+                  <input id="busqueda" type="search" autocomplete="off" placeholder="Nombre, documento o cirugía" aria-describedby="busqueda-alcance resultado-busqueda">
+                  <span class="visualmente-oculto" id="busqueda-alcance">Encuentra por nombre, número de documento, cirugía o diagnóstico.</span>
                 </div>
               </div>
             </div>
@@ -244,7 +308,7 @@
         <div class="region-desplazable medicion-cuerpo" id="medicion-cuerpo"></div>
       </section>
 
-      <!-- ===================== Pantalla: Equipo de la lista (loop_018, decisiones 3 a 6) ===================== -->
+      <!-- ===================== Pantalla: Equipo de esta lista (loop_018, decisiones 3 a 6; loop_034, D-127) ===================== -->
       <section class="pantalla" id="pantalla-equipo" data-pantalla="equipo" aria-labelledby="titulo-equipo" hidden>
         <div class="banda banda--tarjetas" id="banda-equipo"></div>
         <div class="region-desplazable pagina-cuerpo" id="equipo-cuerpo"></div>
@@ -262,13 +326,145 @@
         <div class="region-desplazable pagina-cuerpo" id="cuenta-cuerpo"></div>
       </section>
 
-      <!-- ===================== Pantalla: Crear cuenta y Aceptar la lista (loop_031, DISENO_ALTA_Y_PLAN.md §2) ===================== -->
+      <!-- ===================== Pantalla: Mis listas (loop_034, DISENO_CAMBIOS_DE_FLUJO.md §2.4) ===================== -->
+      <section class="pantalla" id="pantalla-listas" data-pantalla="listas" aria-labelledby="titulo-listas" hidden>
+        <div class="banda banda--tarjetas" id="banda-listas"></div>
+        <div class="region-desplazable pagina-cuerpo" id="listas-cuerpo"></div>
+      </section>
+
+      <!-- ===================== Pantalla: Agregar lista (loop_034, §2.5) ===================== -->
+      <section class="pantalla" id="pantalla-agregar" data-pantalla="agregar" aria-labelledby="titulo-agregar" hidden>
+        <div class="banda banda--tarjetas" id="banda-agregar"></div>
+        <!-- loop_036 (§4.1): el pedido de un hospital o clínica es otro formulario, después del asistente (un form no va dentro de
+             otro). Con el pedido a la vista se desplaza el marco entero (estilos.css, .agregar-marco) -->
+        <div class="agregar-marco" id="agregar-marco">
+          <form class="formulario" id="form-agregar" novalidate aria-labelledby="titulo-agregar">
+            <div class="region-desplazable pagina-cuerpo" id="agregar-cuerpo"></div>
+            <div class="pie-acciones" id="agregar-pie"></div>
+          </form>
+          <div class="agregar-pedir" id="agregar-pedir" hidden></div>
+        </div>
+      </section>
+
+      <!-- ===================== loop_041, tanda 2a (DISENO_ACCESO_Y_PLAN.md §4): la zona pública y la bienvenida ===================== -->
+      <!-- Su contenido lo dibujan vista_portada.js (portada, planes, términos), vista_entrar.js (entrar, olvidé) y vista_bienvenida.js -->
+      <section class="pantalla" id="pantalla-portada" data-pantalla="portada" aria-labelledby="titulo-portada" hidden>
+        <div class="banda banda--tarjetas" id="banda-portada"></div>
+        <div class="region-desplazable pagina-cuerpo" id="portada-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-planes" data-pantalla="planes" aria-labelledby="titulo-planes" hidden>
+        <div class="banda banda--tarjetas" id="banda-planes"></div>
+        <div class="region-desplazable pagina-cuerpo" id="planes-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-terminos" data-pantalla="terminos" aria-labelledby="titulo-terminos" hidden>
+        <div class="banda banda--tarjetas" id="banda-terminos"></div>
+        <div class="region-desplazable pagina-cuerpo" id="terminos-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-entrar" data-pantalla="entrar" aria-labelledby="titulo-entrar" hidden>
+        <div class="banda banda--tarjetas" id="banda-entrar"></div>
+        <form class="formulario" id="form-entrar" novalidate aria-labelledby="titulo-entrar">
+          <div class="region-desplazable pagina-cuerpo" id="entrar-cuerpo"></div>
+          <div class="pie-acciones" id="entrar-pie"></div>
+        </form>
+      </section>
+      <section class="pantalla" id="pantalla-recuperar" data-pantalla="recuperar" aria-labelledby="titulo-recuperar" hidden>
+        <div class="banda banda--tarjetas" id="banda-recuperar"></div>
+        <form class="formulario" id="form-recuperar" novalidate aria-labelledby="titulo-recuperar">
+          <div class="region-desplazable pagina-cuerpo" id="recuperar-cuerpo"></div>
+          <div class="pie-acciones" id="recuperar-pie"></div>
+        </form>
+      </section>
+      <section class="pantalla" id="pantalla-bienvenida" data-pantalla="bienvenida" aria-labelledby="titulo-bienvenida" hidden>
+        <div class="banda banda--tarjetas" id="banda-bienvenida"></div>
+        <div class="region-desplazable pagina-cuerpo" id="bienvenida-cuerpo"></div>
+      </section>
+
+      <!-- ===================== loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §4.2, §4.3): Mi plan, pagar, cancelar, descargar mis datos y Hablemos ===================== -->
+      <!-- Su contenido lo dibujan vista_mi_plan.js (plan, pagar, cancelar), vista_descargar_datos.js y vista_hablemos.js -->
+      <section class="pantalla" id="pantalla-plan" data-pantalla="plan" aria-labelledby="titulo-plan" hidden>
+        <div class="banda banda--tarjetas" id="banda-plan"></div>
+        <div class="region-desplazable pagina-cuerpo" id="plan-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-pagar" data-pantalla="pagar" aria-labelledby="titulo-pagar" hidden>
+        <div class="banda banda--tarjetas" id="banda-pagar"></div>
+        <form class="formulario" id="form-pagar" novalidate aria-labelledby="titulo-pagar">
+          <div class="region-desplazable pagina-cuerpo" id="pagar-cuerpo"></div>
+          <div class="pie-acciones" id="pagar-pie"></div>
+        </form>
+      </section>
+      <section class="pantalla" id="pantalla-cancelar" data-pantalla="cancelar" aria-labelledby="titulo-cancelar" hidden>
+        <div class="banda banda--tarjetas" id="banda-cancelar"></div>
+        <div class="region-desplazable pagina-cuerpo" id="cancelar-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-descargar" data-pantalla="descargar" aria-labelledby="titulo-descargar" hidden>
+        <div class="banda banda--tarjetas" id="banda-descargar"></div>
+        <div class="region-desplazable pagina-cuerpo" id="descargar-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-hablemos" data-pantalla="hablemos" aria-labelledby="titulo-hablemos" hidden>
+        <div class="banda banda--tarjetas" id="banda-hablemos"></div>
+        <form class="formulario" id="form-hablemos" novalidate aria-labelledby="titulo-hablemos">
+          <div class="region-desplazable pagina-cuerpo" id="hablemos-cuerpo"></div>
+          <div class="pie-acciones" id="hablemos-pie"></div>
+        </form>
+      </section>
+
+      <!-- ===================== Pantalla: Crear cuenta y Aceptar la lista (loop_031, loop_034 y loop_041) ===================== -->
       <section class="pantalla" id="pantalla-alta" data-pantalla="alta" aria-labelledby="titulo-alta" hidden>
         <div class="banda banda--tarjetas" id="banda-alta"></div>
         <form class="formulario" id="form-alta" novalidate aria-labelledby="titulo-alta">
           <div class="region-desplazable pagina-cuerpo" id="alta-cuerpo"></div>
           <div class="pie-acciones" id="alta-pie"></div>
         </form>
+      </section>
+
+      <!-- ===================== loop_035 (§2.4): pantallas de quien administra el hospital ===================== -->
+      <!-- Su contenido lo dibujan vista_medicos.js (tanda 2e), vista_reportes.js y vista_administracion.js (tanda 2f) -->
+      <section class="pantalla" id="pantalla-medicos" data-pantalla="medicos" aria-labelledby="titulo-medicos" hidden>
+        <div class="banda banda--tarjetas" id="banda-medicos">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-medicos" tabindex="-1">Médicos y listas</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="medicos-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-reportes" data-pantalla="reportes" aria-labelledby="titulo-reportes" hidden>
+        <div class="banda banda--tarjetas" id="banda-reportes">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-reportes" tabindex="-1">Reportes</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="reportes-cuerpo"></div>
+      </section>
+      <section class="pantalla" id="pantalla-administracion" data-pantalla="administracion" aria-labelledby="titulo-administracion" hidden>
+        <div class="banda banda--tarjetas" id="banda-administracion">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-administracion" tabindex="-1">Administración del hospital</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="administracion-cuerpo"></div>
+      </section>
+
+      <!-- ===================== loop_036 (§3.1): «Hospitales y clínicas» del equipo de QUIRO (vista_hospitales_quiro.js) ===================== -->
+      <section class="pantalla" id="pantalla-hospitales" data-pantalla="hospitales" aria-labelledby="titulo-hospitales" hidden>
+        <div class="banda banda--tarjetas" id="banda-hospitales">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-hospitales" tabindex="-1">Hospitales y clínicas</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="hospitales-cuerpo"></div>
+      </section>
+      <!-- ===================== loop_036, tanda 2f (§5.4): «Ajustes de QUIRO» del equipo de QUIRO (vista_parametros_quiro.js) ===================== -->
+      <section class="pantalla" id="pantalla-parametros" data-pantalla="parametros" aria-labelledby="titulo-parametros" hidden>
+        <div class="banda banda--tarjetas" id="banda-parametros">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-parametros" tabindex="-1">Ajustes de QUIRO</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="parametros-cuerpo"></div>
+      </section>
+      <!-- ===================== loop_036, tanda 2g (§7.1): «Cuentas y pruebas» del equipo de QUIRO (vista_soporte_quiro.js) ===================== -->
+      <section class="pantalla" id="pantalla-soporte" data-pantalla="soporte" aria-labelledby="titulo-soporte" hidden>
+        <div class="banda banda--tarjetas" id="banda-soporte">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-soporte" tabindex="-1">Suscripciones</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="soporte-cuerpo"></div>
+      </section>
+      <!-- ===================== loop_039, tanda 2e (§7): «Pedidos», la bandeja del equipo de QUIRO (vista_pedidos_quiro.js) ===================== -->
+      <section class="pantalla" id="pantalla-pedidos" data-pantalla="pedidos" aria-labelledby="titulo-pedidos" hidden>
+        <div class="banda banda--tarjetas" id="banda-pedidos">
+          <div class="tarjeta tarjeta--titulo cabecera-pagina"><h1 id="titulo-pedidos" tabindex="-1">Pedidos</h1></div>
+        </div>
+        <div class="region-desplazable pagina-cuerpo" id="pedidos-cuerpo"></div>
       </section>
     </main>
   </div>
@@ -321,9 +517,12 @@
 
 <!-- loop_027: la hoja de materiales aprobada, para imprimir. Solo se ve al imprimir con «Imprimir hoja» (clase imprimiendo-hoja) -->
 <section class="hoja-impresion" id="hoja-impresion" aria-label="Hoja de materiales para imprimir"></section>
+<!-- loop_040, tanda 2f: los totales de «Reportes de su hospital», para imprimir. Solo se ven al imprimir con «Imprimir» (clase imprimiendo-reporte) -->
+<section class="reporte-impresion" id="reporte-impresion" aria-label="Reporte para imprimir"></section>
 
 <script src="estado.js"></script>
 <script src="reglas.js"></script>
+<script src="ayudantes_forma.js"></script>
 <script src="materiales.js"></script>
 <script src="medicion.js"></script>
 <script src="ajustes.js"></script>
@@ -333,7 +532,34 @@
 <script src="plantillas_hospital.js"></script>
 <script src="lector_csv.js"></script>
 <script src="cobertura.js"></script>
+<!-- loop_034: la contraseña (política y huella) y la cuenta de la persona (correo, código, «Mis datos»), antes de alta.js -->
+<script src="contrasena.js"></script>
+<script src="cuenta.js"></script>
+<!-- loop_041, tanda 2a: entrar, Google o Microsoft de ejemplo y olvidé mi contraseña (reglas puras), después de la cuenta -->
+<script src="acceso.js"></script>
+<script src="reloj_atencion.js"></script>
+<script src="hospital.js"></script>
+<script src="catalogo_suscripcion.js"></script>
+<!-- loop_041, tanda 2b: cobrar y facturar Pro, el estado del plan de la persona, la Kushki de ejemplo y descargar mis datos (reglas puras);
+     facturacion.js antes de guardado.js (valida la clave opcional `cobros`) -->
+<script src="facturacion.js"></script>
+<script src="plan_cuenta.js"></script>
+<script src="pasarela_ejemplo.js"></script>
+<script src="datos_personales.js"></script>
+<script src="identidad_paciente.js"></script>
 <script src="alta.js"></script>
+<script src="medicos_hospital.js"></script>
+<script src="lugares_quiro.js"></script>
+<script src="soporte_quiro.js"></script>
+<script src="ajustes_quiro.js"></script>
+<script src="equipo_quiro.js"></script>
+<script src="franja_cobertura.js"></script>
+<script src="catalogo_hospital.js"></script>
+<script src="reportes.js"></script>
+<script src="pieza_hoja_materiales_quiro.js"></script>
+<script src="pieza_hoja_materiales_bodega.js"></script>
+<script src="pieza_totales_quiro.js"></script>
+<script src="registro_reportes.js"></script>
 <script src="guardado.js"></script>
 <script src="datos.js"></script>
 <script src="iconos.js"></script>
@@ -346,6 +572,8 @@
 <script src="vista_llamada.js"></script>
 <script src="vista_materiales.js"></script>
 <script src="vista_medicion.js"></script>
+<script src="vista_entrada_seguridad.js"></script>
+<script src="vista_sus_pedidos.js"></script>
 <script src="vista_cuenta.js"></script>
 <script src="vista_equipo.js"></script>
 <script src="vista_ajustes.js"></script>
@@ -353,6 +581,28 @@
 <script src="vista_tablas.js"></script>
 <script src="vista_alta.js"></script>
 <script src="vista_plan.js"></script>
+<!-- loop_034 (tanda 2c): «Mis listas» y «Agregar lista» -->
+<script src="vista_mis_listas.js"></script>
+<script src="vista_agregar_lista.js"></script>
+<!-- loop_041, tanda 2a: la zona pública, la bienvenida y el buzón «Correos de ejemplo» -->
+<script src="vista_portada.js"></script>
+<script src="vista_entrar.js"></script>
+<script src="vista_bienvenida.js"></script>
+<script src="vista_correos_ejemplo.js"></script>
+<!-- loop_041, tanda 2b: «Mi plan y facturas», pagar y cancelar; descargar mis datos; «Hablemos» -->
+<script src="vista_mi_plan.js"></script>
+<script src="vista_descargar_datos.js"></script>
+<script src="vista_hablemos.js"></script>
+<script src="vista_medicos.js"></script>
+<script src="vista_reportes.js"></script>
+<script src="vista_administracion.js"></script>
+<script src="vista_formato_impresion.js"></script>
+<script src="vista_hospitales_quiro.js"></script>
+<script src="vista_catalogo_quiro.js"></script>
+<script src="vista_reportes_quiro.js"></script>
+<script src="vista_parametros_quiro.js"></script>
+<script src="vista_soporte_quiro.js"></script>
+<script src="vista_pedidos_quiro.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -31,6 +31,11 @@
     const { aTexto, describirFecha, describirMomento } = ctx;
 
     const obtenerPaciente = () => ctx.obtenerPaciente(vista.hojaPacienteId);
+    // loop_043 (§7.2): «Nació el 7 mar 1958 · Cédula 0000000001 (dato inventado)»; sin documento no hay número inventado que avisar
+    function describirIdentidadBanda(paciente) {
+      const identidad = ctx.IP.describirIdentidad(paciente, ctx.obtenerContextoIdentidad());
+      return `${identidad.nacimiento} · ${identidad.documento}${identidad.tieneNumero ? ' (dato inventado)' : ''}`;
+    }
     const sigueEnLista = (p) => !M.esHojaDeSoloLectura(p);
     let temporizadorDeshacer = null;
     let plazoDeshacer = M.crearPlazoDeshacer();
@@ -47,6 +52,8 @@
     // Qué puede este papel con la tabla de materiales de la lista (§4): el titular agrega y resuelve; los demás proponen.
     const obtenerPermisosTablas = () => T.calcularPermisosTablas(ctx.obtenerQuien(), { nombreTitular: nombreTitular() });
     const visiblesMateriales = () => ctx.obtenerTablas('materiales');
+    // loop_035 (§3.4; D-113 (4)): con la lista bajo el hospital, lo propuesto lo resuelve el hospital en su catálogo (no el titular)
+    const describirQuienAcepta = () => (ctx.obtenerQuien().listaBajoHospital ? { quien: ctx.obtenerHospital().nombre, donde: 'en el catálogo' } : { quien: nombreTitular(), donde: 'en la tabla' });
     const plural = (n, uno, varios) => (n === 1 ? `1 ${uno}` : `${n} ${varios}`);
 
     function asegurarHoja(paciente) {
@@ -129,7 +136,8 @@
         crearElemento('div', { clase: 'tarjeta tarjeta--datos' }, [
           crearElemento('p', { clase: 'hoja-identidad', id: 'hoja-identidad' }, [
             crearElemento('strong', { texto: paciente.nombre }),
-            ` · Cédula ${paciente.cedula} (inventada) · `,
+            // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): nombre y fecha de nacimiento, y el documento
+            ` · ${describirIdentidadBanda(paciente)} · `,
             I.crearCirugiaConLado(R.describirCirugiaConLado({ cirugia, lado: paciente.lado }, AJ), { cerrado: R.estaCerrado(paciente) }),
             ` · Quirófano: ${fecha}${describirCieBanda(paciente)}`,
           ]),
@@ -239,20 +247,21 @@
     function crearSeccionPlantilla(paciente) {
       const { deEstaCirugia } = obtenerOferta(paciente);
       const ultima = M.buscarLoPedidoLaUltimaVez(ctx.registro.pacientes, paciente.cirugia, paciente.id);
-      const opcion = (p) => crearElemento('option', { value: p.id, texto: `${p.nombre} (${p.items.length} materiales)` });
-      const grupos = [crearElemento('option', { value: '', texto: 'Elija una plantilla' })];
-      if (deEstaCirugia.lista.length) grupos.push(crearElemento('optgroup', { label: `De la lista, para ${paciente.cirugia.toLowerCase()}` }, deEstaCirugia.lista.map(opcion)));
+      // loop_034 (E15, D-125): con grupos (origen). Si caben en botones, cada botón dice su origen en el texto.
+      const cirugia = paciente.cirugia.toLowerCase();
+      const deOrigen = (grupo, origen) => (p) => ({ valor: p.id, texto: `${p.nombre} (${p.items.length} materiales)`, grupo, origen });
+      const opciones = deEstaCirugia.lista.map(deOrigen(`De la lista, para ${cirugia}`, 'de la lista'));
       if (ultima) {
         const quien = ctx.obtenerVista(ultima.pacienteId);
-        grupos.push(crearElemento('optgroup', { label: 'Lo que se pidió la última vez para esta cirugía' }, [crearElemento('option', { value: ULTIMA_VEZ,
-          texto: `Lo pedido para ${quien ? quien.nombre : 'otro paciente'}, el ${E.formatearFecha(R.leerMomentoTexto(ultima.pedidoCuando))}` })]));
+        opciones.push({ valor: ULTIMA_VEZ, grupo: 'Lo que se pidió la última vez para esta cirugía',
+          texto: `Lo pedido para ${quien ? quien.nombre : 'otro paciente'}, el ${E.formatearFecha(R.leerMomentoTexto(ultima.pedidoCuando))}` });
       }
-      if (deEstaCirugia.hospital.length) grupos.push(crearElemento('optgroup', { label: `Del hospital, para ${paciente.cirugia.toLowerCase()}` }, deEstaCirugia.hospital.map(opcion)));
-      const hayParaEsta = grupos.length > 1;
+      opciones.push(...deEstaCirugia.hospital.map(deOrigen(`Del hospital, para ${cirugia}`, 'del hospital')));
+      const hayParaEsta = opciones.length > 0;
       return crearElemento('section', { clase: 'hoja-seccion', 'aria-labelledby': 'hoja-plantilla-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-plantilla-titulo' }, ['Usar una plantilla', crearBotonAyuda('plantilla', 'plantillas de materiales')]),
         hayParaEsta ? crearElemento('div', { clase: 'agregar-autorizacion' }, [
-          crearCampo({ id: 'hoja-plantilla', etiqueta: 'Plantilla', tipo: 'select', opcionesSelect: grupos,
+          I.crearEleccion({ id: 'hoja-plantilla', leyenda: 'Plantilla', opciones, vacio: 'Elija una plantilla',
             pista: 'Propone materiales; usted revisa cada uno antes de agregarlo. Se agregan a lo que ya tiene la hoja.' }),
           crearBotonIconoTexto({ icono: 'clipboard-list', texto: 'Ver lo que propone', atributos: { id: 'hoja-usar-plantilla' } }),
         ]) : crearElemento('p', { clase: 'nota', id: 'hoja-sin-plantillas', texto: `No hay plantillas para ${paciente.cirugia.toLowerCase()}.` }),
@@ -313,8 +322,11 @@
       const elemento = m.materialId ? T.buscarElemento(visibles, m.materialId) : null;
       let texto = null;
       let acciones = [];
+      const acepta = describirQuienAcepta();
+      // loop_035 (§3.4): lo resuelto por quien administra el hospital lo dice con el nombre del hospital
+      const delHospital = Boolean(p && p.resueltaPor && p.resueltaPor.papel === 'administrador');
       if (p && p.estado === 'pendiente') {
-        texto = `Propuesto por ${p.propuestaPor.nombre} el ${describirMomento(p.propuestaPor.cuando)}: no está en la tabla; espera que ${nombreTitular()} lo acepte.`;
+        texto = `Propuesto por ${p.propuestaPor.nombre} el ${describirMomento(p.propuestaPor.cuando)}: no está ${acepta.donde}; espera que ${acepta.quien} lo acepte.`;
         const guardado = hojaDe(paciente).items.some((x) => x.id === m.id && x.propuesta && x.propuesta.estado === 'pendiente');
         if (guardado && sigueEnLista(paciente) && obtenerPermisosTablas().resolverPropuesto) {
           acciones = [
@@ -322,8 +334,12 @@
             crearBotonIconoTexto({ icono: 'x', texto: 'Rechazar', textoOculto: `: ${m.nombre}`, atributos: { 'data-rechazar-propuesto': m.id } }),
           ];
         } else if (!guardado) {
-          texto = `Material nuevo: al guardar, queda propuesto para que ${nombreTitular()} lo acepte en la tabla.`;
+          texto = `Material nuevo: al guardar, queda propuesto para que ${acepta.quien} lo acepte ${acepta.donde}.`;
         }
+      } else if (p && p.estado === 'aceptada' && delHospital) {
+        texto = `Propuesto por ${p.propuestaPor.nombre}; ${ctx.obtenerHospital().nombre} lo aceptó en el catálogo.`;
+      } else if (p && p.estado === 'equivalente') {
+        texto = `Propuesto por ${p.propuestaPor.nombre}; ${ctx.obtenerHospital().nombre} le asignó «${elemento ? elemento.nombre : m.nombre}» del catálogo.`;
       } else if (p && p.estado === 'aceptada') {
         texto = `Propuesto por ${p.propuestaPor.nombre}; ${p.resueltaPor.nombre} lo aceptó en la tabla.`;
       } else if (p && p.estado === 'rechazada') {
@@ -436,7 +452,7 @@
       const elementos = r.opciones.filter((o) => o.tipo === 'elemento');
       const opciones = r.opciones.map((o) => (o.tipo === 'elemento'
         ? { texto: o.elemento.nombre, detalle: `Lo pone: ${describirQuien(o.elemento.quienPone)} · ${o.elemento.nivel === 'lista' ? 'de esta lista' : 'del hospital'}`, dato: o }
-        : { texto: `Agregar «${o.nombre}» como material nuevo`, detalle: o.propone ? `Queda propuesto hasta que ${nombreTitular()} lo acepte en la tabla.` : 'Entra a la tabla de esta lista y a la hoja.', clase: 'combobox-opcion--nuevo', dato: o }));
+        : { texto: `Agregar «${o.nombre}» como material nuevo`, detalle: o.propone ? `Queda propuesto hasta que ${describirQuienAcepta().quien} lo acepte ${describirQuienAcepta().donde}.` : 'Entra a la tabla de esta lista y a la hoja.', clase: 'combobox-opcion--nuevo', dato: o }));
       let anuncio = T.describirAnuncioMaterial({ total: r.total, mostrados: elementos.length, texto, nuevo: nuevo ? (nuevo.propone ? 'proponer' : 'agregar') : null });
       if (r.total === 0 && !nuevo) {
         const alta = T.decidirAltaMaterial(visibles, texto, { agregaALaTabla: permisos.editarLista });
@@ -447,11 +463,9 @@
 
     function crearSeccionAgregar() {
       const permisos = obtenerPermisosTablas();
-      const opcionesQuien = [crearElemento('option', { value: '', texto: 'Elija quién' }),
-        ...Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
       const pista = permisos.editarLista
         ? 'Por nombre, sin tildes ni mayúsculas. Si no está, la última opción lo agrega a la tabla de esta lista.'
-        : `Por nombre, sin tildes ni mayúsculas. Si no está, la última opción lo escribe como material nuevo: queda propuesto hasta que ${nombreTitular()} lo acepte.`;
+        : `Por nombre, sin tildes ni mayúsculas. Si no está, la última opción lo escribe como material nuevo: queda propuesto ${ctx.obtenerQuien().listaBajoHospital ? `a ${ctx.obtenerHospital().nombre}` : `hasta que ${nombreTitular()} lo acepte`}.`;
       return crearElemento('section', { clase: 'hoja-seccion', id: 'hoja-agregar', 'aria-labelledby': 'hoja-agregar-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-agregar-titulo' }, ['Agregar un material', crearBotonAyuda('propuesto', 'materiales de la tabla y propuestos')]),
         crearElemento('div', { clase: 'rejilla-campos' }, [
@@ -462,8 +476,9 @@
           crearElemento('div', { clase: 'rejilla-campos' }, [
             crearCampo({ id: 'material-nombre', etiqueta: 'Descripción', pista: 'Nombre genérico, sin marcas.', ancho: 'largo' }),
             // Paso 3b (regla de los 3 renglones): el error de «Cantidad» pide un tercio; 6 · 6 / 4 · 8
-            crearCampo({ id: 'material-quien', etiqueta: 'Quién lo pone', tipo: 'select', opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' },
-              ancho: 'largo', enCompacto: 'mitad' }),
+            // loop_034 (E16, D-125): 3 opciones fijas, botones
+            I.crearEleccion({ id: 'material-quien', leyenda: 'Quién lo pone', vacio: 'Elija quién', ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' },
+              opciones: Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => ({ valor, texto })), ancho: 'largo', enCompacto: 'mitad' }),
             crearCampo({ id: 'material-cantidad', etiqueta: 'Cantidad', valor: '1', atributos: { inputmode: 'numeric' }, ancho: 'medio' }),
             crearCampo({ id: 'material-nota', etiqueta: 'Medida o nota', opcional: true, pista: 'Por ejemplo, la medida.', ancho: 'amplio' }),
           ]),
@@ -536,15 +551,15 @@
     function crearFormPedido() {
       const ahora = new Date();
       const hora = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
-      const opciones = [crearElemento('option', { value: '', texto: 'Elija por dónde' }),
-        ...Object.entries(M.MEDIOS_PEDIDO).map(([valor, texto]) => crearElemento('option', { value: valor, texto: I.capitalizar(texto) }))];
+      const opciones = Object.entries(M.MEDIOS_PEDIDO).map(([valor, texto]) => ({ valor, texto: I.capitalizar(texto) }));
       return crearElemento('form', { id: 'form-pedido', clase: 'hoja-seccion formulario-ficha', novalidate: true, 'aria-labelledby': 'hoja-form-pedido-titulo' }, [
         crearElemento('h2', { clase: 'hoja-seccion-titulo', id: 'hoja-form-pedido-titulo', texto: 'Marcar como pedido' }),
         crearElemento('p', { clase: 'nota', texto: 'QUIRO no le escribe a la casa comercial: el pedido sale por el medio de siempre y aquí se anota cuándo y por dónde.' }),
+        // loop_034 (E18, D-125): «Por dónde» son 5 botones: su renglón entero; la fecha y la hora, a medias (6 · 6 / 12)
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'pedido-fecha', etiqueta: 'Se pidió el', tipo: 'date', valor: aTexto(HOY), atributos: { max: aTexto(HOY) }, ancho: 'medio' }),
-          crearCampo({ id: 'pedido-hora', etiqueta: 'A las', tipo: 'time', valor: hora, ancho: 'medio' }),
-          crearCampo({ id: 'pedido-medio', etiqueta: 'Por dónde', tipo: 'select', opcionesSelect: opciones, ancho: 'medio', enCompacto: 'entero' }),
+          crearCampo({ id: 'pedido-fecha', etiqueta: 'Se pidió el', tipo: 'date', valor: aTexto(HOY), atributos: { max: aTexto(HOY) }, ancho: 'largo' }),
+          crearCampo({ id: 'pedido-hora', etiqueta: 'A las', tipo: 'time', valor: hora, ancho: 'largo' }),
+          I.crearEleccion({ id: 'pedido-medio', leyenda: 'Por dónde', vacio: 'Elija por dónde', opciones, ancho: 'completo' }),
           // La zona es la celda: a lo ancho, debajo de los tres datos del pedido
           crearElemento('div', { id: 'pedido-otro-zona', hidden: true }, [crearCampo({ id: 'pedido-otro', etiqueta: 'Cuál' })]),
         ]),
@@ -839,20 +854,25 @@
       ctx.mostrarAvisoBreve(`La hoja volvió a borrador, corregida por ${firma.nombre}: al terminar, hay que enviarla otra vez.`);
     }
 
-    function usarPlantilla() {
-      const select = $('hoja-plantilla');
+    // La plantilla elegida en «Usar plantilla» (o null si no hay una válida elegida)
+    function buscarPlantillaElegida() {
+      const elegida = I.leerEleccion('hoja-plantilla');
       const paciente = obtenerPaciente();
-      let plantilla = null;
-      if (select.value === ULTIMA_VEZ) {
+      if (elegida === ULTIMA_VEZ) {
         const ultima = M.buscarLoPedidoLaUltimaVez(ctx.registro.pacientes, paciente.cirugia, paciente.id);
-        plantilla = ultima ? { nombre: 'Lo que se pidió la última vez', items: ultima.items } : null;
-      } else {
-        const { deEstaCirugia } = obtenerOferta(paciente);
-        plantilla = [...deEstaCirugia.lista, ...deEstaCirugia.hospital].find((p) => p.id === select.value) || null;
+        return ultima ? { nombre: 'Lo que se pidió la última vez', items: ultima.items } : null;
       }
+      const { deEstaCirugia } = obtenerOferta(paciente);
+      return [...deEstaCirugia.lista, ...deEstaCirugia.hospital].find((p) => p.id === elegida) || null;
+    }
+
+    const SIN_PLANTILLA = 'Elija una plantilla de la lista.';
+
+    function usarPlantilla() {
+      const plantilla = buscarPlantillaElegida();
       if (!plantilla) {
-        mostrarErrorCampo('hoja-plantilla', 'Elija una plantilla de la lista.');
-        select.focus();
+        mostrarErrorCampo('hoja-plantilla', SIN_PLANTILLA);
+        $('hoja-plantilla').focus();
         return;
       }
       proponerDesdePlantilla(plantilla);
@@ -904,21 +924,55 @@
       const form = $('form-material');
       form.hidden = true;
       ['material-nombre', 'material-nota'].forEach((id) => { $(id).value = ''; });
-      $('material-quien').value = '';
+      I.fijarEleccion('material-quien', '');
       $('material-cantidad').value = '1';
       if (enfocar) $('material-buscar').focus();
     }
 
     // Material que no estaba en la tabla: el titular lo agrega a la tabla de la lista (firmado) y a la hoja, vinculado; la
     // postgradista lo deja «propuesto» (respuesta 2 del dueño). Lo que ya está activo se vincula; lo retirado no se acepta.
-    function agregarMaterialNuevo() {
-      const datos = { nombre: $('material-nombre').value.trim(), quienPone: $('material-quien').value, cantidad: $('material-cantidad').value.trim(), nota: $('material-nota').value.trim() };
+    // ---------- loop_033 (D-126, F22 a F27): validadores sin efectos (leen la pantalla; no pintan ni enfocan) ----------
+    function revisarMaterialNuevo() {
+      const datos = { nombre: $('material-nombre').value.trim(), quienPone: I.leerEleccion('material-quien'), cantidad: $('material-cantidad').value.trim(), nota: $('material-nota').value.trim() };
       const errores = M.validarMaterial(datos, AJ);
-      const permisos = obtenerPermisosTablas();
       const visibles = visiblesMateriales();
-      const alta = T.decidirAltaMaterial(visibles, datos.nombre, { agregaALaTabla: permisos.editarLista });
+      const alta = T.decidirAltaMaterial(visibles, datos.nombre, { agregaALaTabla: obtenerPermisosTablas().editarLista });
       if (!errores.nombre && alta.accion === 'error') errores.nombre = alta.error;
-      const ids = { nombre: 'material-nombre', quienPone: 'material-quien', cantidad: 'material-cantidad' };
+      return { ids: { nombre: 'material-nombre', quienPone: 'material-quien', cantidad: 'material-cantidad' }, errores, datos, visibles, alta };
+    }
+
+    function revisarPedido() {
+      const datos = { fecha: $('pedido-fecha').value, hora: $('pedido-hora').value, medio: I.leerEleccion('pedido-medio'), otroMedio: $('pedido-otro').value.trim() };
+      return { ids: { fecha: 'pedido-fecha', hora: 'pedido-hora', medio: 'pedido-medio', otroMedio: 'pedido-otro' }, errores: M.validarPedido(datos, new Date()), datos };
+    }
+
+    function revisarDevolucion() {
+      const error = M.validarMotivoDevolucion($('hoja-devolver-motivo').value.trim());
+      return { ids: { motivo: 'hoja-devolver-motivo' }, errores: error ? { motivo: error } : {} };
+    }
+
+    function revisarNombrePlantilla() {
+      const { error, existente } = M.revisarNombrePlantilla($('plantilla-nombre').value.trim(), ctx.registro.plantillas);
+      return { ids: { nombre: 'plantilla-nombre' }, errores: error ? { nombre: error } : {}, existente };
+    }
+
+    function revisarConstancia() {
+      const error = M.validarConstanciaLlegada($('hoja-constancia').value.trim(), AJ);
+      return { ids: { constancia: 'hoja-constancia' }, errores: error ? { constancia: error } : {} };
+    }
+
+    const VALIDADORES = Object.freeze({
+      'form-material': revisarMaterialNuevo,
+      'form-pedido': revisarPedido,
+      'form-devolver-hoja': revisarDevolucion,
+      'form-plantilla': revisarNombrePlantilla,
+      // F26 y F27: campos fuera de formulario (el ámbito es su data-campo)
+      'hoja-plantilla': () => ({ ids: { plantilla: 'hoja-plantilla' }, errores: buscarPlantillaElegida() ? {} : { plantilla: SIN_PLANTILLA } }),
+      'hoja-constancia': revisarConstancia,
+    });
+
+    function agregarMaterialNuevo() {
+      const { ids, errores, datos, visibles, alta } = revisarMaterialNuevo();
       Object.entries(ids).forEach(([clave, idCampo]) => mostrarErrorCampo(idCampo, errores[clave] || null));
       const primero = Object.keys(ids).find((clave) => errores[clave]);
       if (primero) {
@@ -931,7 +985,7 @@
       let aviso;
       if (alta.accion === 'proponer') {
         renglon = M.crearRenglonNuevo(idsOcupados(paciente), datos, firma);
-        aviso = `Se agregó ${datos.nombre} a la hoja. Al guardar, queda propuesto para que ${nombreTitular()} lo acepte en la tabla.`;
+        aviso = `Se agregó ${datos.nombre} a la hoja. Al guardar, queda propuesto para que ${describirQuienAcepta().quien} lo acepte ${describirQuienAcepta().donde}.`;
       } else {
         let elemento = alta.elemento;
         if (alta.accion === 'agregarATabla') {
@@ -961,7 +1015,8 @@
         li.querySelectorAll('.renglon-de').forEach((n) => { n.textContent = ` de ${renglon.nombre}`; });
         li.querySelector('[data-quitar-material] .visualmente-oculto').textContent = `Quitar ${renglon.nombre}`;
       }
-      if (control.getAttribute('aria-invalid') === 'true') mostrarErrorCampo(control.id, M.validarMaterial(renglon, AJ)[campo] || null);
+      // loop_033 (F28): con la marca «error visto» (no aria-invalid) el error también vuelve si el valor deja de valer
+      if (control.getAttribute('data-error-visto') === 'true') mostrarErrorCampo(control.id, M.validarMaterial(renglon, AJ)[campo] || null);
       actualizarSinGuardar();
     }
 
@@ -1062,9 +1117,7 @@
     }
 
     function anotarPedido() {
-      const datos = { fecha: $('pedido-fecha').value, hora: $('pedido-hora').value, medio: $('pedido-medio').value, otroMedio: $('pedido-otro').value.trim() };
-      const errores = M.validarPedido(datos, new Date());
-      const ids = { fecha: 'pedido-fecha', hora: 'pedido-hora', medio: 'pedido-medio', otroMedio: 'pedido-otro' };
+      const { ids, errores, datos } = revisarPedido();
       Object.entries(ids).forEach(([clave, idCampo]) => mostrarErrorCampo(idCampo, errores[clave] || null));
       const primero = Object.keys(ids).find((clave) => errores[clave]);
       if (primero) {
@@ -1108,7 +1161,7 @@
 
     function devolverHoja() {
       const motivo = $('hoja-devolver-motivo').value.trim();
-      const error = M.validarMotivoDevolucion(motivo);
+      const error = revisarDevolucion().errores.motivo || null;
       mostrarErrorCampo('hoja-devolver-motivo', error);
       if (error) {
         $('hoja-devolver-motivo').focus();
@@ -1136,7 +1189,8 @@
 
     function guardarPlantilla() {
       const nombre = $('plantilla-nombre').value.trim();
-      const { error, existente } = M.revisarNombrePlantilla(nombre, ctx.registro.plantillas);
+      const { errores, existente } = revisarNombrePlantilla();
+      const error = errores.nombre || null;
       mostrarErrorCampo('plantilla-nombre', error);
       if (error) {
         $('plantilla-nombre').focus();
@@ -1275,7 +1329,11 @@
     function pintarHojaImpresa(m) {
       const celda = (texto, clase) => crearElemento('td', { clase, texto });
       $('hoja-impresion').replaceChildren(
-        crearElemento('h1', { clase: 'impresion-titulo', texto: m.titulo }),
+        // loop_035, tanda 2f (§3.5; D-107 (2)): el título y, arriba a la derecha, el código del formulario del hospital (si tiene)
+        crearElemento('div', { clase: 'impresion-cabecera' }, [
+          crearElemento('h1', { clase: 'impresion-titulo', texto: m.titulo }),
+          m.codigo ? crearElemento('p', { clase: 'impresion-codigo', texto: m.codigo }) : null,
+        ]),
         // loop_029 (§4, fila 4): la fila «Cirugía» con el lado en negrita (en papel el color no cuenta)
         crearElemento('dl', { clase: 'impresion-encabezado' }, m.encabezado.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }),
           dt === 'Cirugía' ? crearElemento('dd', {}, [I.crearCirugiaConLado(m.cirugia)]) : crearElemento('dd', { texto: dd })])),
@@ -1290,15 +1348,22 @@
             ])]),
             crearElemento('tr', {}, m.columnas.map((c) => crearElemento('th', { scope: 'col', texto: c }))),
           ]),
+          // loop_040, tanda 2e (§8.2): las casillas de la pieza (como «Recibido en bodega») van vacías, para marcarlas a mano en el papel
           crearElemento('tbody', {}, m.renglones.map((r) => crearElemento('tr', {}, [
             celda(r.numero, 'impresion-numero'), celda(r.material), celda(r.cantidad, 'impresion-cantidad'), celda(r.quienPone), celda(r.nota),
+            ...(m.casillas || []).map(() => celda('', 'impresion-casilla')),
           ]))),
         ]),
         crearElemento('p', { clase: 'impresion-aprobacion', texto: m.aprobacion }),
-        crearElemento('div', { clase: 'impresion-recuadros' }, m.recuadros.map((titulo) => crearElemento('section', { clase: 'impresion-recuadro', 'aria-label': titulo }, [
-          crearElemento('h2', { texto: titulo }),
-          ...m.lineasRecuadro.map((linea) => crearElemento('p', { clase: 'impresion-linea', texto: `${linea}:` })),
-        ]))),
+        // loop_040, tanda 2i (§19, C-54; H-QA4-2): «Paciente · Cédula» encima de los recuadros, en un bloque que no se parte: si las
+        // firmas caen solas en otra hoja (la de bodega sale en 2), esa hoja también dice de qué paciente es
+        m.recuadros.length ? crearElemento('div', { clase: 'impresion-firmas' }, [
+          crearElemento('p', { clase: 'impresion-identificacion-firmas', texto: m.identificacionPartes.base }),
+          crearElemento('div', { clase: 'impresion-recuadros' }, m.recuadros.map((titulo) => crearElemento('section', { clase: 'impresion-recuadro', 'aria-label': titulo }, [
+            crearElemento('h2', { texto: titulo }),
+            ...m.lineasRecuadro.map((linea) => crearElemento('p', { clase: 'impresion-linea', texto: `${linea}:` })),
+          ]))),
+        ]) : null,
         crearElemento('p', { clase: 'impresion-pie', texto: m.pie }),
       );
     }
@@ -1306,7 +1371,9 @@
     // La clase se quita en «afterprint», nunca justo después de print(): en algunos navegadores print() no espera (R-6).
     function imprimirHoja() {
       const paciente = obtenerPaciente();
-      pintarHojaImpresa(M.armarHojaImpresa({ paciente, hoja: hojaDe(paciente), contexto: D.CONTEXTO, impresoEl: new Date() }, AJ));
+      // loop_035, tanda 2f (§3.5): el formato del hospital solo con la lista bajo el hospital; si no, el de fábrica (lo decide app.js)
+      // loop_040, tanda 2e (§8.6): y la pieza asignada al hospital de la lista, con los datos de ese paciente (app.js; la vista solo dibuja)
+      pintarHojaImpresa(ctx.armarHojaImpresa(paciente, hojaDe(paciente)));
       const quitarClase = () => document.body.classList.remove('imprimiendo-hoja');
       document.body.classList.add('imprimiendo-hoja');
       globalThis.addEventListener('afterprint', quitarClase, { once: true });
@@ -1373,13 +1440,17 @@
         const formularios = { 'form-material': agregarMaterialNuevo, 'form-pedido': anotarPedido, 'form-devolver-hoja': devolverHoja, 'form-plantilla': guardarPlantilla };
         if (Object.hasOwn(formularios, evento.target.id)) formularios[evento.target.id]();
       });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale (listas y fechas: también «change»)
       pantalla.addEventListener('change', (evento) => {
-        if (evento.target.id === 'pedido-medio') $('pedido-otro-zona').hidden = evento.target.value !== 'otro';
+        // loop_034 (E18): botones o desplegable, los dos con name = id
+        if (evento.target.name === 'pedido-medio') $('pedido-otro-zona').hidden = evento.target.value !== 'otro';
         if (evento.target.id === 'pedido-fecha') I.pintarLecturaFecha(evento.target);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       pantalla.addEventListener('input', (evento) => {
         if (evento.target.id === 'pedido-fecha') I.pintarLecturaFecha(evento.target);
         if (evento.target.dataset.renglon && vista.hojaEdicion) editarRenglon(evento.target);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       // El aviso «Deshacer» no vence con el foco o el puntero dentro (hallazgo 2; WCAG 2.2.1).
       pantalla.addEventListener('focusin', (evento) => actualizarPlazo({ focoDentro: estaEnAviso(evento.target), punteroDentro: plazoDeshacer.punteroDentro }));
@@ -1391,7 +1462,7 @@
       pantalla.addEventListener('pointerout', (evento) => actualizarPlazo({ focoDentro: plazoDeshacer.focoDentro, punteroDentro: estaEnAviso(evento.relatedTarget) }));
     }
 
-    return Object.freeze({ pintar, abrir, conectarEventos, entrarEnModo, descartarEdicion, haySinGuardar, aceptarPropuesto, rechazarPropuesto });
+    return Object.freeze({ pintar, abrir, conectarEventos, entrarEnModo, descartarEdicion, haySinGuardar, aceptarPropuesto, rechazarPropuesto, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaMateriales = Object.freeze({ crear });

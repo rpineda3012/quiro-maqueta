@@ -249,7 +249,9 @@
     return pacientes.filter((p) => {
       if (filtro !== 'todos' && p.estadoGeneral !== filtro) return false;
       if (!buscado) return true;
-      const campos = [p.nombre, p.cedula, p.cirugia, p.diagnostico].map(normalizarTexto);
+      // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): por el número del documento («Sin documento» no tiene número)
+      const numero = p.documento && typeof p.documento === 'object' ? p.documento.numero : '';
+      const campos = [p.nombre, numero, p.cirugia, p.diagnostico].map(normalizarTexto);
       return campos.some((campo) => campo.includes(buscado));
     });
   }

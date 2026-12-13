@@ -14,6 +14,9 @@
 // tablas muestran todo el hospital (ctx.obtenerTablasCompletas), Cirugías suma la columna «Especialidad» y la pide al
 // agregar o cargar en el hospital; «Usos» pasa a «Lo usan» con su «?»; una fila sin acciones dice por qué; los títulos
 // de columna quedan fijos; el formato de cada CSV (ayuda «?», ejemplo y «Descargar plantilla») sale de una sola fuente.
+// loop_035, tanda 2d (DISENO_ADMINISTRADOR_HOSPITAL.md §2.6, §3.2, §3.3; D-106, D-113): sin el interruptor «Gestionar como
+// el hospital». Lo del hospital lo edita quien lo administra («Ver como → Administrador del hospital»), que ve solo el
+// catálogo del hospital; cada tabla dice quién la mantiene; con la lista bajo el hospital nadie edita sus tablas propias.
 
 (function iniciarVistaTablas(raiz) {
   const SEGMENTO_CIE = 'cie';
@@ -35,7 +38,8 @@
     const SEGMENTOS = Object.freeze([TIPOS[0], TIPOS[1], SEGMENTO_PLANTILLAS, ...TIPOS.slice(2), SEGMENTO_CIE]);
     // form: { modo: 'agregar' | 'modificar', id }. csv: { nivel, archivo, error, renglones, ignoradas, clasificados }.
     // deshacer: el elemento recién borrado que todavía se puede devolver (no se guarda: dura 8 segundos).
-    const estado = { tabla: 'materiales', filtro: 'activos', gestion: false, form: null, csv: null, deshacer: null, busquedaCie: '' };
+    // equivalente (loop_035, §3.4): { clave, elegidoId, texto } del buscador «Asignar equivalente» abierto en la cola.
+    const estado = { tabla: 'materiales', filtro: 'activos', form: null, csv: null, deshacer: null, busquedaCie: '', equivalente: null };
     let temporizadorDeshacer = null;
     let plazoDeshacer = M.crearPlazoDeshacer();
 
@@ -46,49 +50,47 @@
     const crearAvisoInfo = (hijos, extra) => crearElemento('div', Object.assign({ clase: 'aviso-info' }, extra || {}),
       [crearIcono('info', 20), crearElemento('div', { clase: 'aviso-info-texto' }, hijos)]);
     const nombreTitular = () => ctx.nombreDeCuenta(ctx.obtenerDefinicionLista().titularId);
-    // El interruptor de la maqueta solo existe en un hospital que adoptó QUIRO, y no se le muestra a la postgradista:
-    // con él vería controles de edición, y ella no edita tablas (criterio 1 del objetivo).
-    const puedeGestionar = () => ctx.obtenerHospital().adoptoQuiro && ctx.obtenerPersona().papel === 'tratante';
-    // loop_032 (D-032-1): un solo estado del modo; Ajustes lo lee por aquí (ctx.tablas.estaGestionando).
-    const estaGestionando = () => estado.gestion && puedeGestionar();
-    const obtenerPermisos = () => T.calcularPermisosTablas(ctx.obtenerQuien(), { gestionHospital: estaGestionando(), nombreTitular: nombreTitular() });
+    const nombreHospital = () => ctx.obtenerHospital().nombre;
+    // loop_035 (§2.4): el modo administrador lo dice la persona que arma app.js
+    const esAdministrador = () => ctx.obtenerPersona().esAdministrador === true;
+    // loop_034 (Q-3, D-034-6): con la lista en espera, quien la creó la prepara como el titular (app.js obtenerQuienQuePrepara)
+    const obtenerPermisos = () => T.calcularPermisosTablas(ctx.obtenerQuienQuePrepara(), { nombreTitular: nombreTitular(), nombreHospital: nombreHospital() });
     const nivelIdDe = (nivel) => (nivel === 'hospital' ? ctx.obtenerDefinicionLista().hospitalId : ctx.obtenerDefinicionLista().id);
     const tablaDeNivel = (tipo, nivel) => (nivel === 'hospital' ? ctx.obtenerTablasHospital()[tipo] : ctx.registro.tablas[tipo]);
     const nombreTabla = (tipo) => (tipo === SEGMENTO_PLANTILLAS ? 'plantillas por cirugía' : T.TABLAS[tipo].titulo.toLowerCase());
     // En Tablas de referencia se ve todo lo del hospital (las dos especialidades); lo que se ofrece en la lista va filtrado.
-    const obtenerVisibles = (tipo) => ctx.obtenerTablasCompletas(tipo);
+    // loop_035 (§3.2): quien administra ve solo el catálogo del hospital (las tablas de cada lista no se le muestran).
+    const obtenerVisibles = (tipo) => (esAdministrador() ? T.resolverTabla(tipo, ctx.obtenerTablasHospital(), null) : ctx.obtenerTablasCompletas(tipo));
     const especialidadDeLaLista = () => ctx.obtenerDefinicionLista().especialidadId;
     // Una cirugía del hospital lleva su especialidad (§12.10): se pide al crearla o cargarla en el hospital.
     const opcionesDeAlta = (tipo, nivel) => (tipo === 'cirugias' && nivel === 'hospital' ? { especialidades: D.ESPECIALIDADES } : undefined);
 
+    // loop_035 (§2.4): firma la persona (también quien administra el hospital, con su propio nombre)
     function crearFirma() {
-      const cuando = R.convertirMomentoATexto(new Date());
-      if (estaGestionando()) return { papel: 'administrador', nombre: ctx.nombreDeCuenta(ctx.obtenerHospital().administraId), cuando };
       const persona = ctx.obtenerPersona();
-      return { papel: persona.papel, nombre: persona.nombre, cuando };
+      return { papel: persona.papel, nombre: persona.nombre, cuando: R.convertirMomentoATexto(new Date()) };
     }
 
-    const plantillas = raiz.QuiroVistaPlantillas.crear(ctx, { crearFirma, obtenerPermisos, pintar, puedeGestionar });
+    const plantillas = raiz.QuiroVistaPlantillas.crear(ctx, { crearFirma, obtenerPermisos, pintar });
 
     // ---------- Encabezado: qué son las tablas y qué puede hacer este papel ----------
     function describirQuePuede(permisos) {
       if (permisos.editarLista && permisos.editarHospital) return 'Usted edita lo de esta lista y, como este hospital no adoptó QUIRO, también lo del hospital (D-56).';
       if (permisos.editarLista) return `Usted edita lo de esta lista. ${permisos.motivoHospital}`;
-      if (permisos.editarHospital) return 'Está gestionando como el hospital: edita lo del hospital, motivos incluidos; lo de la lista solo se mira.';
+      if (permisos.editarHospital) return `Usted mantiene el catálogo de ${nombreHospital()}, motivos incluidos: rige en todas las listas confirmadas del hospital.`;
       return [...new Set([permisos.motivoLista, permisos.motivoHospital].filter(Boolean))].join(' ');
     }
 
-    function crearInterruptor() {
-      if (!puedeGestionar()) return null;
-      return crearElemento('div', { clase: 'interruptor-maqueta' }, [
-        crearElemento('p', { clase: 'interruptor-maqueta-rotulo', id: 'tablas-gestion-rotulo' }, ['Control de la maqueta', crearBotonAyuda('gestionHospital', 'gestionar como el hospital')]),
-        crearElemento('div', { clase: 'segmentado', role: 'group', 'aria-labelledby': 'tablas-gestion-rotulo' }, [
-          crearElemento('button', { type: 'button', clase: 'segmento', id: 'tablas-gestion', 'aria-pressed': estado.gestion ? 'true' : 'false', texto: 'Gestionar como el hospital' }),
-        ]),
-        crearElemento('p', { clase: 'nota', texto: estado.gestion
-          ? `Encendido: cada cambio queda firmado por ${ctx.nombreDeCuenta(ctx.obtenerHospital().administraId)}, que administra QUIRO en este hospital.`
-          : 'Apagado: usted mira y edita como el tratante titular de la lista.' }),
-      ]);
+    // loop_035, paso 4b (Q-5; §3.2, fila «modo administrador»): quien administra no ve las tablas propias de ninguna lista
+    function describirAlcance() {
+      return esAdministrador()
+        ? 'Lo del hospital lo ven todas sus listas; las tablas propias de cada lista no se muestran aquí. '
+        : 'Lo del hospital lo ven todas sus listas; lo de la lista, solo esta. ';
+    }
+
+    // loop_035 (§3.2; D-113 (4)): cada tabla dice quién la mantiene
+    function describirQuienMantiene() {
+      return esAdministrador() || ctx.obtenerQuien().listaBajoHospital ? `La mantiene ${nombreHospital()}.` : `La mantiene ${nombreTitular()}, tratante titular de esta lista.`;
     }
 
     // D-81: las pestañas de tablas van en su tarjeta de sombra suave, como los controles de arriba de las demás pantallas.
@@ -149,15 +151,24 @@
     }
 
     const describirMotivo = (e, acciones) => T.describirPorQueNoSeEdita(e, acciones, {
-      quien: ctx.obtenerQuien(), gestionHospital: estaGestionando(), puedeGestionar: puedeGestionar(), nombreTitular: nombreTitular(),
+      quien: ctx.obtenerQuienQuePrepara(), nombreTitular: nombreTitular(), nombreHospital: nombreHospital(),
     });
 
+    // loop_035, tanda 2e (D-035-4; D-113 (4)): un elemento de la lista unido al catálogo del hospital ya no lo mantiene la
+    // lista: su fila dice a cuál del catálogo se unió (y que no se ofrece), no «Lista · agregado a mano · Activo»
+    function buscarUnidoEnCatalogo(tipo, e) {
+      if (typeof e.unidoA !== 'string' || e.unidoA === '') return null;
+      const tablas = ctx.obtenerTablasHospital();
+      return (tablas && tablas[tipo] ? tablas[tipo].elementos : []).find((h) => h.id === e.unidoA) || null;
+    }
+
     function crearFila(tipo, { e, usos, acciones }, conAcciones) {
+      const unido = buscarUnidoEnCatalogo(tipo, e);
       return crearElemento('tr', { 'data-elemento': e.id, clase: e.estado === 'retirado' ? 'fila-retirada' : null }, [
         crearElemento('th', { scope: 'row', 'data-rotulo': 'Nombre', texto: e.nombre }),
         crearCeldaExtra(tipo, e),
-        crearElemento('td', { 'data-rotulo': 'De dónde viene', texto: `${NOMBRES_NIVEL[e.nivel]} · ${T.ORIGENES[e.origen].toLowerCase()}` }),
-        crearCeldaEstado(e),
+        crearElemento('td', { 'data-rotulo': 'De dónde viene', texto: unido ? `Unido a «${unido.nombre}» del catálogo` : `${NOMBRES_NIVEL[e.nivel]} · ${T.ORIGENES[e.origen].toLowerCase()}` }),
+        unido ? crearElemento('td', { 'data-rotulo': 'Estado', texto: 'Se usa el del catálogo' }) : crearCeldaEstado(e),
         crearElemento('td', { clase: 'cifra', 'data-rotulo': 'Lo usan', texto: String(usos.total) }),
         conAcciones ? crearCeldaAcciones(crearAcciones(e, acciones), describirMotivo(e, acciones)) : null,
       ]);
@@ -244,7 +255,8 @@
     function crearCampoEspecialidad(id, tipo, niveles, nivelElegido, elegida) {
       if (tipo !== 'cirugias' || !niveles.includes('hospital')) return null;
       const nivel = niveles.includes(nivelElegido) ? nivelElegido : niveles[0];
-      return crearGrupoOpciones({ id, leyenda: 'Especialidad', tipo: 'radio', valor: elegida || especialidadDeLaLista(), oculto: nivel !== 'hospital',
+      // loop_034 (E23, D-125): pocas especialidades, botones; muchas, desplegable
+      return I.crearEleccion({ id, leyenda: 'Especialidad', valor: elegida || especialidadDeLaLista(), oculto: nivel !== 'hospital', vacio: 'Elija la especialidad',
         pista: 'La de las cirugías del hospital. No se cambia después: si está mal, se retira y se crea otra.',
         opciones: Object.entries(D.ESPECIALIDADES).map(([valor, texto]) => ({ valor, texto })) });
     }
@@ -253,8 +265,6 @@
       const visibles = obtenerVisibles(tipo);
       const elemento = estado.form.modo === 'modificar' ? T.buscarElemento(visibles, estado.form.id) : null;
       const acciones = elemento ? T.calcularAccionesElemento(tipo, elemento, permisos, ctx.contarUsos(tipo, elemento)) : null;
-      const opcionesQuien = [crearElemento('option', { value: '', texto: 'Elija quién' }),
-        ...Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => crearElemento('option', { value: valor, texto }))];
       const titulo = elemento ? `Modificar «${elemento.nombre}»` : `Agregar a ${nombreTabla(tipo)}`;
       const niveles = T.listarNivelesEditables(tipo, permisos);
       return crearElemento('form', { id: 'form-tabla', clase: 'formulario-ficha hoja-seccion', novalidate: true, 'aria-labelledby': 'form-tabla-titulo' }, [
@@ -267,8 +277,9 @@
         crearElemento('div', { clase: 'rejilla-campos' }, [
           crearCampo({ id: 'tabla-nombre', etiqueta: 'Nombre', valor: elemento ? elemento.nombre : '', ancho: tipo === 'materiales' ? 'largo' : 'completo',
             pista: tipo === 'materiales' ? 'Nombre genérico, sin marcas.' : `Hasta ${T.MAXIMO_LETRAS_NOMBRE} letras; no se repite en el hospital ni en sus listas.` }),
-          tipo === 'materiales' ? crearCampo({ id: 'tabla-quien', etiqueta: 'Quién lo pone', tipo: 'select', valor: elemento ? elemento.quienPone : '',
-            opcionesSelect: opcionesQuien, ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' }, ancho: 'largo' }) : null,
+          // loop_034 (E22, D-125): 3 opciones fijas, botones
+          tipo === 'materiales' ? I.crearEleccion({ id: 'tabla-quien', leyenda: 'Quién lo pone', valor: elemento ? elemento.quienPone : '', vacio: 'Elija quién',
+            opciones: Object.entries(M.QUIENES_PONEN).map(([valor, texto]) => ({ valor, texto })), ayuda: { tema: 'quienPone', nombre: 'quién pone cada material' }, ancho: 'largo' }) : null,
         ]),
         crearCamposMarca(tipo, elemento, acciones),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -366,7 +377,7 @@
 
     // ---------- Historial de la tabla ----------
     function crearHistorial(tipo) {
-      const entradas = T.unirHistoriales(tipo, ctx.obtenerTablasHospital(), ctx.registro.tablas);
+      const entradas = T.unirHistoriales(tipo, ctx.obtenerTablasHospital(), esAdministrador() ? null : ctx.registro.tablas);
       return crearElemento('details', { clase: 'de-donde historial-tabla' }, [
         crearElemento('summary', {}, [`Cambios de esta tabla (${entradas.length})`]),
         entradas.length
@@ -400,6 +411,133 @@
       ]);
     }
 
+    // ---------- loop_035 (§3.4; D-113 (3) y (4), D-114): «Propuesto por las listas (N)», la cola de quien administra ----------
+    // Lo que una lista confirmada trae o escribe y no está en el catálogo. Sin nombre ni id de paciente (B2): las filas las
+    // arma app.js con catalogo_hospital.js. Aceptar lo crea en el catálogo; asignar equivalente lo une a uno que ya está.
+    const ROTULOS_EQUIVALENTE = Object.freeze({ materiales: 'Material del catálogo que usará', cirugias: 'Cirugía del catálogo que usará',
+      tiposExamen: 'Tipo de examen del catálogo que usará' });
+    const tieneCola = (tipo) => Object.hasOwn(ROTULOS_EQUIVALENTE, tipo);
+
+    function describirOrigenPropuesto(fila) {
+      if (fila.origen === 'hoja') return `Escrito en ${fila.usos} ${fila.usos === 1 ? 'hoja' : 'hojas'} de materiales`;
+      return fila.propuestoPor ? `Lo agregó ${fila.propuestoPor.nombre}` : 'Lo trajo la lista al confirmarse';
+    }
+
+    function crearBuscadorEquivalente(fila) {
+      const activos = T.listarOfrecibles(T.resolverTabla(fila.tipo, ctx.obtenerTablasHospital(), null));
+      return I.crearCombobox({
+        id: 'equivalente-elemento', etiqueta: `${ROTULOS_EQUIVALENTE[fila.tipo]} ${fila.listaNombre}`, ancho: 'completo',
+        pista: 'Por nombre, sin tildes ni mayúsculas. Lo ya anotado no cambia.', valor: estado.equivalente.texto,
+        buscar: (texto) => {
+          const buscado = R.normalizarTexto(texto);
+          const hallados = activos.filter((e) => R.normalizarTexto(e.nombre).includes(buscado));
+          return { opciones: hallados.map((e) => ({ texto: e.nombre, entrada: e.nombre, dato: e })), anuncio: hallados.length ? `${hallados.length} en el catálogo.` : 'Ninguno en el catálogo con ese nombre.' };
+        },
+        alElegir: (elemento) => {
+          Object.assign(estado.equivalente, { elegidoId: elemento.id, texto: elemento.nombre });
+          I.mostrarErrorCampo('equivalente-elemento', null);
+        },
+        alEscribir: (texto) => Object.assign(estado.equivalente, { elegidoId: null, texto }),
+      });
+    }
+
+    function crearFormEquivalente(fila) {
+      return crearElemento('form', { id: 'form-equivalente', clase: 'formulario-ficha', novalidate: true, 'aria-label': `Asignar un equivalente a «${fila.nombre}»` }, [
+        crearElemento('div', { clase: 'rejilla-campos' }, [crearBuscadorEquivalente(fila)]),
+        crearElemento('div', { clase: 'acciones-form' }, [
+          botonCancelar('equivalente-cancelar'),
+          crearBotonIconoTexto({ icono: 'check', texto: 'Asignar', clase: 'boton--principal', atributos: { type: 'submit' } }),
+        ]),
+      ]);
+    }
+
+    function crearFilaCola(fila) {
+      const abierto = Boolean(estado.equivalente && estado.equivalente.clave === fila.clave);
+      return crearElemento('li', { clase: 'propuesto', 'data-propuesto-cola': fila.clave }, [
+        crearElemento('p', { clase: 'propuesto-que' }, [crearElemento('strong', { texto: fila.nombre })]),
+        crearElemento('p', { clase: 'nota', texto: `Propuesto por ${fila.listaNombre}${fila.servicio ? ` (${fila.servicio})` : ''}` }),
+        crearElemento('p', { clase: 'historial-firma', texto: [describirOrigenPropuesto(fila), fila.cuando ? `Desde el ${ctx.describirFecha(fila.cuando.slice(0, 10))}` : null].filter(Boolean).join(' · ') }),
+        crearElemento('div', { clase: 'acciones-fila' }, [
+          crearBotonIconoTexto({ icono: 'check', texto: 'Aceptar en el catálogo', textoOculto: `: «${fila.nombre}» de ${fila.listaNombre}`,
+            atributos: { 'data-propuesto-catalogo-aceptar': fila.clave } }),
+          crearBotonIconoTexto({ icono: 'arrow-left-right', texto: 'Asignar equivalente', textoOculto: `: «${fila.nombre}» de ${fila.listaNombre}`,
+            atributos: { 'data-propuesto-equivalente': fila.clave, 'aria-expanded': abierto ? 'true' : 'false' } }),
+        ]),
+        abierto ? crearFormEquivalente(fila) : null,
+      ]);
+    }
+
+    function crearSeccionCola(tipo) {
+      const filas = ctx.listarPropuestosDelHospital(tipo);
+      return crearElemento('section', { clase: 'propuestos', 'aria-labelledby': 'tablas-cola-titulo' }, [
+        crearElemento('h3', { clase: 'subtitulo-bloque', id: 'tablas-cola-titulo', tabindex: '-1', texto: `Propuesto por las listas (${filas.length})` }),
+        filas.length === 0 ? crearElemento('p', { clase: 'nota', texto: 'No hay nada propuesto por las listas.' })
+          : crearElemento('ul', { clase: 'propuestos-lista' }, filas.map(crearFilaCola)),
+      ]);
+    }
+
+    const buscarFilaCola = (clave) => (tieneCola(estado.tabla) ? ctx.listarPropuestosDelHospital(estado.tabla).find((f) => f.clave === clave) || null : null);
+
+    // Una regla que lanza (otra persona ya lo resolvió, otro hospital: B1) no cambia nada: se dice con un aviso breve
+    function aceptarEnCatalogo(clave) {
+      const fila = buscarFilaCola(clave);
+      if (!fila) {
+        ctx.mostrarAvisoBreve('Ese propuesto ya no está en la cola: otra persona lo resolvió o la lista cambió.');
+        return;
+      }
+      let r;
+      try {
+        r = ctx.aceptarPropuestoCatalogo(clave);
+      } catch (error) {
+        ctx.mostrarAvisoBreve(error.message);
+        return;
+      }
+      estado.equivalente = null;
+      pintar('#tablas-cola-titulo');
+      ctx.mostrarAvisoBreve(`«${r.elemento.nombre}» entró al catálogo de ${nombreHospital()}. ${fila.listaNombre} ya lo usa desde el catálogo.${r.alcanzados.length ? ` También se unió en ${r.alcanzados.join(', ')}.` : ''}`);
+    }
+
+    function abrirEquivalente(clave) {
+      if (!buscarFilaCola(clave)) return;
+      estado.equivalente = estado.equivalente && estado.equivalente.clave === clave ? null : { clave, elegidoId: null, texto: '' };
+      pintar(estado.equivalente ? '#equivalente-elemento' : `[data-propuesto-equivalente="${clave}"]`);
+    }
+
+    function cerrarEquivalente() {
+      const clave = estado.equivalente ? estado.equivalente.clave : null;
+      estado.equivalente = null;
+      pintar(clave ? `[data-propuesto-equivalente="${clave}"]` : '#tablas-cola-titulo');
+    }
+
+    // loop_033 (D-126): validador sin efectos; el error lo dice la regla (CH.validarEquivalente)
+    function validarFormEquivalente() {
+      const e = estado.equivalente;
+      const error = e ? ctx.validarEquivalenteCatalogo(e.clave, e.elegidoId) : null;
+      return { ids: { elemento: 'equivalente-elemento' }, errores: error ? { elemento: error } : {} };
+    }
+
+    function asignarEquivalente() {
+      const e = estado.equivalente;
+      const fila = e ? buscarFilaCola(e.clave) : null;
+      if (!fila) return;
+      const { errores } = validarFormEquivalente();
+      mostrarErrorCampo('equivalente-elemento', errores.elemento || null);
+      if (errores.elemento) {
+        $('equivalente-elemento').focus();
+        return;
+      }
+      let r;
+      try {
+        r = ctx.asignarEquivalenteCatalogo(e.clave, e.elegidoId);
+      } catch (error) {
+        ctx.mostrarAvisoBreve(error.message);
+        return;
+      }
+      estado.equivalente = null;
+      pintar('#tablas-cola-titulo');
+      ctx.mostrarAvisoBreve(`En ${fila.listaNombre}, «${fila.nombre}» queda como «${r.elemento.nombre}» para lo nuevo. Lo ya anotado no cambia.`);
+    }
+
     function resolverPropuesto(resultado) {
       if (resultado.error) {
         ctx.mostrarAvisoBreve(resultado.error);
@@ -414,14 +552,20 @@
       const elementos = T.filtrarPorEstado(visibles, estado.filtro);
       const deLaLista = visibles.filter((e) => e.nivel === 'lista').length;
       const delHospital = visibles.length - deLaLista;
+      const administrador = esAdministrador();
+      // loop_035 (§3.3): «Propuestos por el equipo» es de la lista que no está bajo el hospital; lo de una lista confirmada
+      // llega a la cola de quien administra
+      const conPropuestosDelEquipo = tipo === 'materiales' && !administrador && !ctx.obtenerQuien().listaBajoHospital;
       return crearElemento('section', { clase: 'hoja-seccion seccion-tabla', 'aria-labelledby': 'tablas-titulo' }, [
         crearElemento('h2', { id: 'tablas-titulo', clase: 'hoja-seccion-titulo', tabindex: '-1' }, [T.TABLAS[tipo].titulo, crearBotonAyuda(tipo === 'motivos' ? 'causas' : 'tablas', tipo === 'motivos' ? 'motivos de suspensión' : 'tablas de referencia')]),
+        crearElemento('p', { clase: 'nota', id: 'tablas-quien-mantiene', texto: describirQuienMantiene() }),
         tipo === 'motivos' ? crearElemento('p', { clase: 'nota', texto: 'Solo del hospital: de su marca sale la Medición. Retirar un motivo no cambia lo ya medido.' }) : null,
-        tipo !== 'motivos' && deLaLista === 0 ? crearElemento('p', { clase: 'nota', texto: `Esta lista no tiene ${PROPIOS[tipo]}: usa los ${delHospital} del hospital.` }) : null,
+        tipo !== 'motivos' && !administrador && deLaLista === 0 ? crearElemento('p', { clase: 'nota', texto: `Esta lista no tiene ${PROPIOS[tipo]}: usa los ${delHospital} del hospital.` }) : null,
         crearBarra(tipo, permisos, visibles),
         estado.form ? crearForm(tipo, permisos) : null,
         estado.csv ? crearSeccionCsv(tipo, permisos) : null,
-        tipo === 'materiales' ? crearSeccionPropuestos(permisos) : null,
+        conPropuestosDelEquipo ? crearSeccionPropuestos(permisos) : null,
+        administrador && permisos.editarHospital && tieneCola(tipo) ? crearSeccionCola(tipo) : null,
         crearElemento('div', { clase: 'tabla-ref-marco' }, crearTabla(tipo, elementos, permisos)),
         crearHistorial(tipo),
       ]);
@@ -473,8 +617,7 @@
       const permisos = obtenerPermisos();
       return [
         crearAvisoInfo([crearElemento('strong', { texto: 'Las tablas dan las opciones de los desplegables. ' }),
-          'Lo del hospital lo ven todas sus listas; lo de la lista, solo esta. ', describirQuePuede(permisos), crearBotonAyuda('tablas', 'tablas de referencia')], { id: 'tablas-aviso' }),
-        crearInterruptor(),
+          describirAlcance(), describirQuePuede(permisos), crearBotonAyuda('tablas', 'tablas de referencia')], { id: 'tablas-aviso' }),
         crearSegmentoTablas(),
         crearSeccionElegida(permisos),
       ].filter(Boolean);
@@ -498,7 +641,7 @@
       // La ayuda del CSV habla de la tabla elegida: si estaba abierta, se cierra (su «?» desaparece con la sección)
       if (ctx.vista.ayudaAbierta === 'csv') ctx.cerrarAyuda(false);
       plantillas.cerrarAbierto();
-      Object.assign(estado, { tabla: tipo, form: null, csv: null });
+      Object.assign(estado, { tabla: tipo, form: null, csv: null, equivalente: null });
       pintar(`[data-tabla-ver="${tipo}"]`);
     }
 
@@ -506,15 +649,6 @@
       if (!Object.hasOwn(T.FILTROS_ESTADO, filtro)) return;
       estado.filtro = filtro;
       pintar(`[data-tabla-filtro="${filtro}"]`);
-    }
-
-    function alternarGestion() {
-      if (!puedeGestionar()) return;
-      olvidarDeshacer();
-      plantillas.cerrarAbierto();
-      Object.assign(estado, { gestion: !estado.gestion, form: null, csv: null });
-      pintar('#tablas-gestion');
-      ctx.mostrarAvisoBreve(estado.gestion ? 'Gestiona como el hospital: edita lo del hospital.' : 'Volvió a mirar como el tratante titular de la lista.');
     }
 
     function abrirForm(modo, id) {
@@ -534,14 +668,19 @@
       return elegido || T.listarNivelesEditables(tipo, obtenerPermisos())[0];
     }
 
+    // La celda de un control (loop_034, E23: la especialidad puede ser botones o desplegable; se oculta la celda entera)
+    const buscarCelda = (id) => ($(id) ? $(id).closest('[data-campo]') : null);
+
     // El grupo «Especialidad» de cirugías se ve solo con el nivel hospital elegido.
     function mostrarEspecialidadSegunNivel(idNivel, idEspecialidad) {
-      const grupo = $(idEspecialidad);
-      if (grupo) grupo.hidden = leerNivel(idNivel, estado.tabla) !== 'hospital';
+      const celda = buscarCelda(idEspecialidad);
+      if (celda) celda.hidden = leerNivel(idNivel, estado.tabla) !== 'hospital';
     }
 
+    const IDS_FORM_TABLA = Object.freeze({ nombre: 'tabla-nombre', quienPone: 'tabla-quien', marca: 'tabla-marca', especialidadId: 'tabla-especialidad' });
+
     function mostrarErrores(errores) {
-      const ids = { nombre: 'tabla-nombre', quienPone: 'tabla-quien', marca: 'tabla-marca', especialidadId: 'tabla-especialidad' };
+      const ids = IDS_FORM_TABLA;
       Object.entries(ids).forEach(([clave, id]) => mostrarErrorCampo(id, errores[clave] || null));
       const primero = Object.keys(ids).find((clave) => errores[clave]);
       if (primero) $(ids[primero]).focus();
@@ -549,27 +688,41 @@
 
     function leerDatosForm(tipo) {
       const datos = { nombre: $('tabla-nombre').value.trim() };
-      if (tipo === 'materiales') datos.quienPone = $('tabla-quien').value;
+      if (tipo === 'materiales') datos.quienPone = I.leerEleccion('tabla-quien');
       if ($('tabla-marca')) datos.marca = I.leerOpcionElegida('tabla-marca');
-      if ($('tabla-especialidad') && !$('tabla-especialidad').hidden) datos.especialidadId = I.leerOpcionElegida('tabla-especialidad');
+      if (buscarCelda('tabla-especialidad') && !buscarCelda('tabla-especialidad').hidden) datos.especialidadId = I.leerEleccion('tabla-especialidad');
       return datos;
     }
 
+    // El envío reutiliza el validador del formulario (DISENO_DEFECTOS_Y_TEXTOS.md §12.2: no hay dos reglas)
     function guardarForm() {
-      const tipo = estado.tabla;
-      const datos = leerDatosForm(tipo);
-      if (estado.form.modo === 'agregar') agregar(tipo, datos);
-      else modificar(tipo, datos);
-    }
-
-    function agregar(tipo, datos) {
-      const nivel = leerNivel('tabla-nivel', tipo);
-      const opciones = opcionesDeAlta(tipo, nivel);
-      const errores = T.validarElemento(tipo, datos, ctx.obtenerChoques(tipo, nivel), undefined, opciones);
-      if (errores) {
-        mostrarErrores(errores);
+      const revision = revisarFormTabla();
+      if (Object.keys(revision.errores).length > 0) {
+        mostrarErrores(revision.errores);
         return;
       }
+      if (estado.form.modo === 'agregar') agregar(estado.tabla, revision);
+      else modificar(estado.tabla, revision);
+    }
+
+    // ---------- loop_033 (D-126, F30): validador sin efectos de «Agregar / Modificar elemento» ----------
+    // La regla de la tabla (T.validarElemento) para lo escrito ahora; «No cambió nada» es del intento de guardar, no del valor.
+    function revisarFormTabla() {
+      const tipo = estado.tabla;
+      const datos = leerDatosForm(tipo);
+      if (!estado.form) return { ids: IDS_FORM_TABLA, errores: {}, datos };
+      if (estado.form.modo === 'agregar') {
+        const nivel = leerNivel('tabla-nivel', tipo);
+        const opciones = opcionesDeAlta(tipo, nivel);
+        return { ids: IDS_FORM_TABLA, errores: T.validarElemento(tipo, datos, ctx.obtenerChoques(tipo, nivel), undefined, opciones) || {}, datos, nivel, opciones };
+      }
+      const elemento = T.buscarElemento(obtenerVisibles(tipo), estado.form.id);
+      return { ids: IDS_FORM_TABLA, errores: T.validarElemento(tipo, datos, ctx.obtenerChoques(tipo, elemento.nivel), elemento.id) || {}, datos, elemento };
+    }
+
+    const VALIDADORES = Object.freeze({ 'form-tabla': revisarFormTabla, 'form-equivalente': validarFormEquivalente });
+
+    function agregar(tipo, { datos, nivel, opciones }) {
       const { tabla, elemento } = T.agregarElemento(tablaDeNivel(tipo, nivel), tipo, nivelIdDe(nivel), datos, crearFirma(), 'manual', opciones);
       ctx.registrarCambioTabla(tipo, nivel, tabla);
       Object.assign(estado, { form: null, filtro: estado.filtro === 'retirados' ? 'activos' : estado.filtro });
@@ -577,13 +730,7 @@
       ctx.mostrarAvisoBreve(`Se agregó «${elemento.nombre}» ${nivel === 'hospital' ? 'al hospital' : 'a esta lista'}.`);
     }
 
-    function modificar(tipo, datos) {
-      const elemento = T.buscarElemento(obtenerVisibles(tipo), estado.form.id);
-      const errores = T.validarElemento(tipo, datos, ctx.obtenerChoques(tipo, elemento.nivel), elemento.id);
-      if (errores) {
-        mostrarErrores(errores);
-        return;
-      }
+    function modificar(tipo, { datos, elemento }) {
       const cambia = datos.nombre !== elemento.nombre || (tipo === 'materiales' && datos.quienPone !== elemento.quienPone) || (datos.marca !== undefined && datos.marca !== elemento.marca);
       if (!cambia) {
         mostrarErrores({ nombre: 'No cambió nada: cámbielo o cancele.' });
@@ -710,7 +857,7 @@
     // La especialidad elegida en pantalla para las cirugías del hospital (el CSV de cirugías no la trae).
     const leerOpcionesCsv = (tipo, nivel) => {
       const opciones = opcionesDeAlta(tipo, nivel);
-      return opciones ? Object.assign({ especialidadId: I.leerOpcionElegida('csv-especialidad') || especialidadDeLaLista() }, opciones) : undefined;
+      return opciones ? Object.assign({ especialidadId: I.leerEleccion('csv-especialidad') || especialidadDeLaLista() }, opciones) : undefined;
     };
 
     function clasificar() {
@@ -756,9 +903,10 @@
     }
 
     function cambiarEspecialidadCsv() {
-      const elegida = I.leerOpcionElegida('csv-especialidad');
+      const elegida = I.leerEleccion('csv-especialidad');
       clasificar();
-      if (estado.csv.clasificados) pintar(`#csv-especialidad input[value="${elegida}"]`);
+      // botones: el foco vuelve a la opción elegida; desplegable: a la desplegable
+      if (estado.csv.clasificados) pintar($('csv-especialidad').tagName.toLowerCase() === 'select' ? '#csv-especialidad' : `#csv-especialidad input[value="${elegida}"]`);
     }
 
     function confirmarCsv() {
@@ -784,13 +932,13 @@
 
     // ---------- Eventos (en la página de Ajustes; solo atienden lo de esta sección) ----------
     const ACCIONES_POR_ID = Object.freeze({
-      'tablas-gestion': alternarGestion,
       'tablas-agregar': () => (estado.form && estado.form.modo === 'agregar' ? cerrarForm() : abrirForm('agregar')),
       'tablas-cancelar-form': cerrarForm,
       'tablas-csv': () => (estado.csv ? cancelarCsv() : abrirCsv()),
       'csv-cancelar': cancelarCsv,
       'csv-confirmar': confirmarCsv,
       'tablas-deshacer': deshacerBorrar,
+      'equivalente-cancelar': cerrarEquivalente,
     });
 
     function atenderClic(objetivo) {
@@ -805,6 +953,9 @@
       else if (d.tablaBorrar) borrar(d.tablaBorrar);
       else if (d.propuestoAceptar) resolverPropuesto(ctx.materiales.aceptarPropuesto(d.paciente, d.propuestoAceptar));
       else if (d.propuestoRechazar) resolverPropuesto(ctx.materiales.rechazarPropuesto(d.paciente, d.propuestoRechazar));
+      // loop_035 (§3.4): solo en el modo administrador (lo forjado en otro papel no hace nada; la regla, además, lo niega)
+      else if (d.propuestoCatalogoAceptar && esAdministrador()) aceptarEnCatalogo(d.propuestoCatalogoAceptar);
+      else if (d.propuestoEquivalente && esAdministrador()) abrirEquivalente(d.propuestoEquivalente);
     }
 
     function conectarEventos() {
@@ -819,20 +970,28 @@
           plantillas.atenderEnvio(evento.target);
           return;
         }
+        if (evento.target.id === 'form-equivalente') {
+          evento.preventDefault();
+          asignarEquivalente();
+          return;
+        }
         if (evento.target.id !== 'form-tabla') return;
         evento.preventDefault();
         guardarForm();
       });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale (las plantillas lo atienden en lo suyo)
       pantalla.addEventListener('change', (evento) => {
         if (estado.tabla === SEGMENTO_PLANTILLAS && plantillas.atenderCambio(evento.target)) return;
         if (evento.target.id === 'csv-archivo') leerArchivo(evento.target);
         else if (evento.target.name === 'csv-nivel' && estado.csv) cambiarNivelCsv();
         else if (evento.target.name === 'csv-especialidad' && estado.csv) cambiarEspecialidadCsv();
         else if (evento.target.name === 'tabla-nivel') mostrarEspecialidadSegunNivel('tabla-nivel', 'tabla-especialidad');
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       pantalla.addEventListener('input', (evento) => {
         if (estado.tabla === SEGMENTO_PLANTILLAS && plantillas.atenderEntrada(evento.target)) return;
         if (evento.target.id === 'cie-buscar') buscarEnCie(evento.target.value);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       // El aviso «Deshacer» no vence con el foco o el puntero dentro (WCAG 2.2.1; regla pura de materiales.js).
       pantalla.addEventListener('focusin', (evento) => actualizarPlazo({ focoDentro: estaEnAviso(evento.target), punteroDentro: plazoDeshacer.punteroDentro }));
@@ -841,24 +1000,23 @@
       pantalla.addEventListener('pointerout', (evento) => actualizarPlazo({ focoDentro: plazoDeshacer.focoDentro, punteroDentro: estaEnAviso(evento.relatedTarget) }));
     }
 
-    // Atajo de URL (?ver=tablas&tabla=…&estado=…&gestion=1#ajustes) para revisar sin clics.
+    // Atajo de URL (?ver=tablas&tabla=…&estado=…#ajustes) para revisar sin clics (loop_035: lo del hospital, con ?papel=administrador).
     function aplicarAtajo(opciones) {
       const o = opciones || {};
       if (SEGMENTOS.includes(o.tabla)) estado.tabla = o.tabla;
       if (o.filtro && Object.hasOwn(T.FILTROS_ESTADO, o.filtro)) estado.filtro = o.filtro;
-      if (o.gestion && puedeGestionar()) estado.gestion = true;
       pintar();
     }
 
-    // Al cambiar de lista, de papel o reiniciar: el interruptor se apaga y lo abierto se cierra.
+    // Al cambiar de lista, de papel o reiniciar: lo abierto se cierra.
     function reiniciar() {
       olvidarDeshacer();
       plantillas.reiniciar();
-      Object.assign(estado, { gestion: false, form: null, csv: null, busquedaCie: '' });
+      Object.assign(estado, { form: null, csv: null, busquedaCie: '', equivalente: null });
     }
 
-    // loop_032 (§0 L4): Ajustes pinta el mismo interruptor, lee el mismo modo y firma con la misma regla.
-    return Object.freeze({ crearVista, conectarEventos, aplicarAtajo, reiniciar, crearAyudaFormatoCsv, describirTituloCsv, estaGestionando, crearInterruptor, crearFirma });
+    // loop_032 (§0 L4): Ajustes firma con la misma regla (la persona).
+    return Object.freeze({ crearVista, conectarEventos, aplicarAtajo, reiniciar, crearAyudaFormatoCsv, describirTituloCsv, crearFirma, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaTablas = Object.freeze({ crear });

@@ -1,10 +1,15 @@
 'use strict';
-// Página «Equipo de la lista» (decisiones 3 a 6 de loop_018; catálogo C.1 a C.7; D-7 a D-14, D-56, D-59): cada miembro
-// con papel, desde y hasta; las bajas con su fecha, a la vista de todos; dar de baja cierra el acceso y no borra nada;
-// invitar pide una persona con su propia cuenta; relevo «Compartir el acceso con quien llega» en un paso, con
-// confirmación que nombra a quién y hasta cuándo; avisos de rotación, «¿Sigue en este servicio?» e inactividad; lista
-// solo para mirar con «Pedir el acceso» (con la lista solo para mirar, el acceso lo comparte solo el tratante titular:
-// decisión del Director sobre H3 de la revisión); y el modo de gestión, que solo cambia el tratante titular.
+// Página «Equipo de esta lista» (decisiones 3 a 6 de loop_018; catálogo C.1 a C.7; D-7 a D-14, D-56, D-59; loop_034: D-127,
+// D-132): cada miembro con papel, desde y hasta; las bajas con su fecha, a la vista de todos; dar de baja cierra el acceso
+// y no borra nada; invitar y el relevo «Compartir el acceso con quien llega» piden primero la cédula («cédula primero»: si
+// tiene cuenta se usa la suya; si no, en el mismo formulario se piden nombre, celular y correo y QUIRO la crea), con
+// confirmación que nombra a quién, hasta cuándo y de qué lista; avisos de rotación, «¿Sigue en este servicio?» e
+// inactividad; lista solo para mirar con «Pedir el acceso» (con la lista solo para mirar, el acceso lo comparte solo el
+// tratante titular: decisión del Director sobre H3 de la revisión); y el modo de gestión, que solo cambia el titular.
+// loop_036, tanda 2f (DISENO_EQUIPO_QUIRO.md §5.5): «Invitar» frena por el tope de equipo del plan y por un tratante en una lista
+// que no es suya (ctx.validarIngresoAlEquipo al revisar, ctx.exigirIngresoAlEquipo al confirmar), con la nota de puestos.
+// loop_038, tanda 2d (DISENO_HOSPITALES_Y_CLINICAS.md §8.1; D-036-6): el relevo tampoco pasa el tope (ctx.validarRelevoAlEquipo
+// al revisar, ctx.exigirRelevoAlEquipo al confirmar), con la misma nota de puestos.
 // Recibe el contexto de app.js al crearse (globalThis.QuiroVistaEquipo).
 
 (function iniciarVistaEquipo(raiz) {
@@ -19,6 +24,17 @@
     const aTexto = (fecha) => ctx.aTexto(fecha);
     const fechaLegible = (texto) => ctx.describirFecha(texto);
     const nombreTitular = () => ctx.nombreDeCuenta(ctx.obtenerDefinicionLista().titularId);
+    // loop_035, tanda 2f (C-66; §5.3, D-122 (3)): sin tratante a cargo (o con un nombrado que no aceptó), nadie de la lista es
+    // «el tratante titular»: los textos no nombran al anterior y dicen quién lo resuelve
+    const hayTratanteACargo = () => ctx.obtenerCargo().estado === 'aCargo';
+    function describirSinTratante() {
+      const cargo = ctx.obtenerCargo();
+      return cargo.estado === 'nombrado' && cargo.nombradoId
+        ? `Esta lista no tiene tratante a cargo hasta que ${ctx.nombreDeCuenta(cargo.nombradoId)} la acepte.`
+        : `Esta lista no tiene tratante a cargo hasta que ${ctx.obtenerHospital().nombre} nombre a uno.`;
+    }
+    // A quién se avisa de un pedido o un relevo: al titular o, sin tratante a cargo, a quien administra el hospital
+    const nombrarAvisado = () => (hayTratanteACargo() ? nombreTitular() : `quien administra ${ctx.obtenerHospital().nombre}`);
     const crearAvisoInfo = (hijos, extra) => crearElemento('div', Object.assign({ clase: 'aviso-info' }, extra || {}),
       [crearIcono('info', 20), crearElemento('div', { clase: 'aviso-info-texto' }, hijos)]);
     const crearSeccion = (id, titulo, hijos, ayuda) => crearElemento('section', { clase: 'hoja-seccion', 'aria-labelledby': id }, [
@@ -99,22 +115,66 @@
       // Decisión del Director (H3): solo el titular comparte el acceso; los demás, miembros o no, lo piden (H4: nunca «null»).
       let accion;
       if (quien.esTitular) accion = boton('key-round', 'Compartir el acceso con quien llega', { 'data-abrir-relevo': 'titular' });
-      else if (pendiente) accion = crearElemento('span', { clase: 'nota nota--info', texto: `Pidió el acceso el ${ctx.describirMomento(pendiente.cuando)}: espera que ${nombreTitular()} se lo comparta.` });
+      else if (pendiente) accion = crearElemento('span', { clase: 'nota nota--info', texto: `Pidió el acceso el ${ctx.describirMomento(pendiente.cuando)}: espera que ${hayTratanteACargo() ? nombreTitular() : 'quien lleva la lista'} se lo comparta.` });
       else accion = boton('key-round', 'Pedir el acceso', { 'data-pedir-acceso': 'si' }, 'boton--principal');
       return [crearIcono('info', 20), crearElemento('p', { clase: 'aviso-solo-mirar-texto', id: 'aviso-solo-mirar-texto', tabindex: '-1' }, [
         crearElemento('strong', { texto: 'Esta lista está solo para mirar. ' }), motivo, crearBotonAyuda('soloMirar', 'lista solo para mirar'),
       ]), accion];
     }
 
-    // ---------- Banda ----------
+    // ---------- Banda (loop_034, §2.6; D-127: siempre dice de qué lista es el equipo) ----------
+    const describirLista = () => {
+      const def = ctx.obtenerDefinicionLista();
+      return { servicio: D.ESPECIALIDADES[def.especialidadId], hospital: ctx.obtenerHospital().nombre, lista: def.nombre };
+    };
+
     function pintarBanda() {
+      const l = describirLista();
       $('banda-equipo').replaceChildren(crearElemento('div', { clase: 'tarjeta tarjeta--titulo cabecera-pagina' }, [crearElemento('div', {}, [
-        crearElemento('h1', { id: 'titulo-equipo', tabindex: '-1' }, ['Equipo de la lista', crearBotonAyuda('equipo', 'equipo de la lista')]),
+        crearElemento('h1', { id: 'titulo-equipo', tabindex: '-1' }, ['Equipo de esta lista', crearBotonAyuda('equipo', 'equipo de esta lista')]),
+        crearElemento('p', { clase: 'nota-pagina', id: 'equipo-de-la-lista', texto: `${l.hospital} · ${l.servicio} · ${l.lista}` }),
         crearElemento('p', { clase: 'nota-pagina', texto: 'Todos los del equipo ven a todos, con sus fechas y las bajas. Dar de baja cierra el acceso y no borra nada.' }),
       ])]));
     }
 
+    // ---------- loop_034 (§6.2; D-132, P5): «cédula primero», una pieza para invitar y para el relevo ----------
+    // Los campos de la cuenta nueva (nombre, celular y correo) nacen ocultos y aparecen, sin error, con una cédula válida
+    // sin cuenta. Con cuenta, solo su nombre en la zona de la cédula: ni su celular ni su correo (amenaza A7).
+    // correoAlAncho (§11.2): cuando nada lo acompaña en su renglón (relevo de quien sale), el correo va a lo ancho
+    function crearCamposCuentaNueva(prefijo, correoAlAncho) {
+      const campos = [
+        crearCampo({ id: `${prefijo}-nombre`, etiqueta: 'Nombres y apellidos', ancho: 'largo' }),
+        crearCampo({ id: `${prefijo}-telefono`, etiqueta: 'Celular', tipo: 'tel', pista: I.PISTA_CELULAR_CUENTA,
+          atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO }, ancho: 'largo' }),
+        crearCampo({ id: `${prefijo}-correo`, etiqueta: 'Correo', tipo: 'email', pista: 'Ahí le llega el aviso para entrar a QUIRO.',
+          atributos: { spellcheck: 'false', autocapitalize: 'off' }, ancho: correoAlAncho ? 'completo' : 'largo' }),
+      ];
+      campos.forEach((campo) => campo.setAttribute('hidden', ''));
+      return campos;
+    }
+
+    const crearZonaCuenta = (prefijo) => crearElemento('div', { id: `${prefijo}-cuenta-zona`, 'aria-live': 'polite' });
+
+    // Al escribir la cédula: la zona y los campos de la cuenta nueva cambian sin redibujar (el foco no se mueve)
+    function revisarCedula(prefijo) {
+      const r = Q.describirCedulaEscrita(ctx.obtenerCuentas(), $(`${prefijo}-cedula`).value, ctx.AJ);
+      $(`${prefijo}-cuenta-zona`).replaceChildren(...(r.estado === Q.ESTADOS_CEDULA.existente
+        ? [crearElemento('p', { clase: 'nota nota--info', id: `${prefijo}-cuenta-existente`, texto: `Ya tiene cuenta: ${r.cuenta.nombre}.` })] : []));
+      ['nombre', 'telefono', 'correo'].forEach((dato) => {
+        const campo = $(`${prefijo}-${dato}`).closest('[data-campo]');
+        if (r.estado === Q.ESTADOS_CEDULA.nueva) campo.removeAttribute('hidden');
+        else campo.setAttribute('hidden', '');
+      });
+    }
+
     // ---------- Modo de gestión (C.1, D-56, D-59) ----------
+    // «A cargo»: quien lleva la lista; si nadie y la lista tiene tratante a cargo, está solo para mirar (D-9); si no tiene
+    // tratante a cargo (loop_035, C-66), se sigue trabajando y se dice quién lo resuelve
+    function describirACargo(responsable) {
+      if (responsable) return `A cargo: ${responsable.nombre}${responsable.titular ? ' (tratante titular)' : ''}.`;
+      return hayTratanteACargo() ? 'A cargo: nadie (la lista está solo para mirar).' : `A cargo: nadie. ${describirSinTratante()}`;
+    }
+
     function crearSeccionModo(quien, modo, acceso) {
       const responsable = acceso.responsable;
       const explicacion = modo === 'dirigida'
@@ -122,11 +182,15 @@
         : 'El postgradista elige y da las fechas; el tratante ve y puede revisar cada elección, sin que se le pida permiso antes.';
       const hijos = [
         crearElemento('p', { clase: 'texto-bloque' }, [crearElemento('strong', { texto: `${A.formatearValor(D.CATALOGO_AJUSTES.find((d) => d.id === 'C.1'), modo)}. ` }), explicacion]),
-        crearElemento('p', { clase: 'texto-bloque', texto: responsable ? `A cargo: ${responsable.nombre}${responsable.titular ? ' (tratante titular)' : ''}.` : 'A cargo: nadie (la lista está solo para mirar).' }),
+        crearElemento('p', { clase: 'texto-bloque', texto: describirACargo(responsable) }),
       ];
       if (estado.form === 'modo') hijos.push(crearFormModo(modo));
       else if (quien.esTitular && !acceso.soloMirar) hijos.push(crearElemento('div', { clase: 'acciones-bloque' }, [boton('pencil', 'Cambiar el modo', { id: 'equipo-cambiar-modo' })]));
-      else if (!quien.esTitular) hijos.push(crearElemento('p', { clase: 'nota', texto: `Lo cambia solo el tratante titular (${nombreTitular()}). Para probarlo, cambie «Ver como» a Tratante.` }));
+      else if (!quien.esTitular) {
+        hijos.push(crearElemento('p', { clase: 'nota', texto: hayTratanteACargo()
+          ? `Lo cambia solo el tratante titular (${nombreTitular()}). Para probarlo, cambie «Ver como» a Tratante.`
+          : 'Lo cambia solo el tratante a cargo.' })); // por qué no hay uno ya lo dice «A cargo», justo arriba
+      }
       return crearSeccion('equipo-modo-titulo', 'Modo de gestión', hijos, { tema: 'modo', nombre: 'modo de gestión' });
     }
 
@@ -136,13 +200,13 @@
 
     function crearFormModo(modo) {
       const nuevo = modo === 'dirigida' ? 'autogestionada' : 'dirigida';
-      const opciones = postgradistasActivos().map((m) => crearElemento('option', { value: m.id, texto: m.nombre }));
+      const opciones = postgradistasActivos().map((m) => ({ valor: m.id, texto: m.nombre }));
       return crearElemento('form', { id: 'form-modo', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Cambiar el modo de gestión' }, [
         crearGrupoOpciones({ id: 'modo-nuevo', leyenda: 'Nuevo modo', tipo: 'radio', valor: nuevo,
           opciones: [{ valor: 'dirigida', texto: 'Dirigida por el tratante' }, { valor: 'autogestionada', texto: 'Autogestionada' }] }),
         crearElemento('div', { id: 'modo-lleva-zona', hidden: nuevo !== 'autogestionada' }, [
-          crearCampo({ id: 'modo-lleva', etiqueta: 'Quién la lleva', tipo: 'select', pista: 'Un postgradista activo del equipo.',
-            opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija un postgradista' }), ...opciones] }),
+          // loop_034 (E13, D-125): pocos postgradistas, botones; muchos, desplegable
+          I.crearEleccion({ id: 'modo-lleva', leyenda: 'Quién la lleva', pista: 'Un postgradista activo del equipo.', vacio: 'Elija un postgradista', opciones }),
         ]),
         crearCampo({ id: 'modo-porque', etiqueta: 'Por qué', tipo: 'textarea', opcional: true, pista: 'Queda en «Cambios de ajustes».' }),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -172,21 +236,32 @@
     function crearFormRelevo(quien) {
       const salientes = obtenerSalientesPosibles();
       const prellenado = estado.prellenado || {};
-      // loop_030 (§4.5), paso 3b (regla de los 3 renglones: la pista y el error de la cédula piden media rejilla): con «Quién
-      // sale», 6 · 6 y la fecha en un tercio (E1); sin él (sale quien lee), cédula y fecha a medias
+      // loop_030 (§4.5), paso 3b (regla de los 3 renglones: la pista y el error de la cédula piden media rejilla). loop_034
+      // (tanda 2d): con «Quién sale» (botones con nombre y fecha), los dos a lo ancho y la fecha en un tercio (E1): a media
+      // rejilla la pista de la cédula pasaba de 3 renglones a 1024 px; sin él (sale quien lee), cédula y fecha a medias
       const campoSale = quien.esTitular
-        ? crearCampo({ id: 'relevo-sale', etiqueta: 'Quién sale', tipo: 'select', valor: prellenado.saleId || '', ancho: 'largo',
-          opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija quién sale' }), ...salientes.map((m) => crearElemento('option', { value: m.id,
-            texto: `${m.nombre}${m.hasta ? ` (hasta el ${fechaLegible(m.hasta)})` : ''}` }))] })
+        // loop_034 (E14, D-125): pocos, botones; muchos, desplegable
+        ? I.crearEleccion({ id: 'relevo-sale', leyenda: 'Quién sale', valor: prellenado.saleId || '', ancho: 'completo', vacio: 'Elija quién sale',
+          opciones: salientes.map((m) => ({ valor: m.id, texto: `${m.nombre}${m.hasta ? ` (hasta el ${fechaLegible(m.hasta)})` : ''}` })) })
         : crearElemento('p', { clase: 'texto-bloque', id: 'relevo-sale-fijo' }, [crearElemento('strong', { texto: 'Quién sale: ' }), `usted, ${quien.nombre}.`]);
+      // loop_034 (§6.3; D-132): la cédula primero; la pista ofrece las de prueba con cuenta y una nueva válida (como «Invitar»)
+      const campoCedula = crearCampo({ id: 'relevo-cedula', etiqueta: 'Cédula de quien llega', valor: prellenado.cedula || '', atributos: { inputmode: 'numeric', autocomplete: 'off' },
+        pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta en QUIRO, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva válida (${D.CEDULAS_VALIDAS_PARA_PROBAR.at(-1)}), inventadas.`,
+        ancho: quien.esTitular ? 'completo' : 'largo' });
+      campoCedula.append(crearZonaCuenta('relevo'));
+      // loop_038, tanda 2d (§8.1; D-036-6): la nota de puestos de «Invitar», solo si el tope aplica (la paga el plan o la prueba)
+      const puestos = ctx.describirPuestosLista();
       return crearElemento('form', { id: 'form-relevo', clase: 'formulario-ficha', novalidate: true, 'aria-labelledby': 'relevo-form-titulo' }, [
         crearElemento('h3', { id: 'relevo-form-titulo', texto: 'Compartir el acceso con quien llega' }),
+        puestos ? crearElemento('p', { clase: 'nota', id: 'relevo-puestos', texto: puestos }) : null,
         crearElemento('div', { clase: 'rejilla-campos' }, [
           campoSale,
-          crearCampo({ id: 'relevo-cedula', etiqueta: 'Cédula de quien llega', valor: prellenado.cedula || '', atributos: { inputmode: 'numeric', autocomplete: 'off' },
-            pista: `Con su propia cuenta de QUIRO. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} (inventadas).`, ancho: 'largo' }),
+          campoCedula,
           crearCampo({ id: 'relevo-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) }, ancho: quien.esTitular ? 'medio' : 'largo',
             pista: `Si lo deja vacío: ${ctx.AJ.mesesRotacionPropuesta} meses desde hoy, hasta el ${fechaLegible(Q.proponerFinRotacion(aTexto(HOY), 'postgradista', ctx.AJ))}.` }),
+          // Titular: quién sale 12 / cédula 12 / hasta 4 · nombre 6 / celular 6 · correo 6. Quien sale: cédula · hasta / nombre ·
+          // celular / correo a lo ancho
+          ...crearCamposCuentaNueva('relevo', !quien.esTitular),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar({ 'data-cancelar-equipo': 'relevo' }),
@@ -201,9 +276,11 @@
       return `Desde el ${fechaLegible(m.desde)} · ${hasta}`;
     }
 
+    // loop_035, tanda 2e (C-9): tras aceptar el cargo, el titular anterior conserva su fila (titular, de baja): solo el
+    // titular activo lleva la etiqueta
     function crearEtiquetas(m, quien, acceso) {
       const etiquetas = [Q.PAPELES[m.papel]];
-      if (m.titular) etiquetas.push('titular');
+      if (m.titular && Q.estaActivo(m, HOY)) etiquetas.push('titular');
       if (acceso.responsable && acceso.responsable.id === m.id && !m.titular) etiquetas.push('lleva la lista');
       if (m.cuentaId === quien.cuentaId) etiquetas.push('usted');
       return crearElemento('span', { clase: 'etiquetas-neutras' }, etiquetas.map((t) => crearElemento('span', { clase: 'etiqueta-neutra', texto: t })));
@@ -211,6 +288,7 @@
 
     function crearMiembro(m, quien, acceso) {
       const desc = Q.describirMiembro(m, HOY, ctx.AJ);
+      const ultimaEntrada = Q.describirUltimaEntrada(m, HOY);
       const activo = Q.estaActivo(m, HOY);
       const administra = Q.puedeAdministrarEquipo(quien);
       const cuenta = ctx.obtenerCuentas()[m.cuentaId];
@@ -224,10 +302,13 @@
       const hijos = [
         crearElemento('span', { clase: 'material-nombre' }, [m.nombre, ' ', crearEtiquetas(m, quien, acceso)]),
         crearElemento('span', { clase: 'material-dato', texto: describirFechas(m) }),
-        crearElemento('span', { clase: 'material-dato', texto: cuenta && cuenta.telefono ? `Teléfono ${cuenta.telefono}` : 'Teléfono sin anotar' }),
+        // loop_033 (§5.5, P2): el dato de la cuenta es su celular (D-131)
+        // loop_034 (§4.6): con el formato de pantalla («0XX XXX XXXX»); un celular viejo se ve como está
+        crearElemento('span', { clase: 'material-dato', texto: cuenta && cuenta.telefono ? `Celular ${R.formatearCelular(cuenta.telefono)}` : 'Celular sin anotar' }),
         crearElemento('span', { clase: `material-dato miembro-estado miembro-estado--${desc.estado}`, texto: desc.texto }),
         m.relevo ? crearElemento('span', { clase: 'material-dato', texto: `Compartió el acceso con ${ctx.nombreDeCuenta(m.relevo.a)} el ${fechaLegible(m.relevo.cuando)}.` }) : null,
-        m.ultimaEntrada ? crearElemento('span', { clase: 'material-dato nota', texto: `Entró por última vez el ${fechaLegible(m.ultimaEntrada)}.` }) : null,
+        // loop_033 (§7; D-131 (2)): quien nunca entró dice «Todavía no ha entrado.»; la regla vive en equipo.js
+        ultimaEntrada ? crearElemento('span', { clase: 'material-dato nota', texto: ultimaEntrada }) : null,
       ];
       if (estado.hastaId === m.id) hijos.push(crearFormHasta(m));
       else if (estado.datosId === m.id) hijos.push(crearFormDatosMiembro(m, cuenta));
@@ -259,14 +340,14 @@
       ? `Cédula ${cedula}: identifica la cuenta y no se cambia. Si está mal, pídale al tratante titular de su lista, o a quien lleva la lista, que lo dé de baja y lo vuelva a invitar con la correcta.`
       : `Cédula ${cedula}: identifica la cuenta y no se cambia. Si está mal, dé de baja y vuelva a invitar con la correcta.` });
 
+    // loop_034 (P3, C-9; D-133 (3)): solo el nombre. El celular y el correo los cambia su dueño en «Mi cuenta», con un código a
+    // su correo, que otra persona no puede recibir. El nombre a lo ancho: solo, a media rejilla dejaría medio renglón vacío.
     function crearFormDatosMiembro(m, cuenta) {
       return crearElemento('form', { id: 'form-datos-miembro', clase: 'formulario-ficha material-acciones', novalidate: true, 'aria-label': `Corregir los datos de ${m.nombre}` }, [
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          // Paso 3b (regla de los 3 renglones): el error del teléfono pide media rejilla
-          crearCampo({ id: 'miembro-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre, ancho: 'largo' }),
-          crearCampo({ id: 'miembro-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO },
-            ancho: 'largo' }),
+          crearCampo({ id: 'miembro-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre, ancho: 'completo' }),
         ]),
+        crearElemento('p', { clase: 'nota', texto: 'El celular y el correo los cambia cada persona en «Mi cuenta», con un código a su correo.' }),
         crearNotaCedula(cuenta.cedula),
         crearElemento('div', { clase: 'acciones-form' }, [
           botonCancelar({ 'data-cancelar-equipo': 'datos' }),
@@ -287,7 +368,8 @@
           estado.form !== 'invitar' && administra ? crearElemento('div', { clase: 'acciones-bloque' }, [boton('mail-plus', 'Invitar a alguien', { id: 'equipo-invitar' })]) : null,
           !administra ? crearElemento('p', { clase: 'nota', texto: quien.soloMirar
             ? quien.motivoSoloMirar || 'Mientras la lista está solo para mirar no se invita ni se da de baja: primero alguien tiene que recibirla.'
-            : `Invita y da de baja el tratante titular (${nombreTitular()}) o quien lleva la lista.` }) : null,
+            : (hayTratanteACargo() ? `Invita y da de baja el tratante titular (${nombreTitular()}) o quien lleva la lista.`
+              : `Invita y da de baja el tratante a cargo o quien lleva la lista. ${describirSinTratante()}`) }) : null,
         ], { tema: 'equipo', nombre: 'equipo de la lista' }),
         crearSeccion('equipo-bajas-titulo', `Bajas y rotaciones terminadas (${otros.length})`, [
           crearElemento('p', { clase: 'nota', texto: 'Se ven siempre, con su fecha. Lo que cada uno anotó sigue en la lista.' }),
@@ -298,26 +380,28 @@
     }
 
     function crearFormInvitar() {
+      // loop_036, tanda 2f (§5.5; D-103 (3)): la nota de puestos, solo si el tope aplica (la lista la paga el plan o la prueba del
+      // titular). Hallado en la matriz (§11.2): con el tope, su error no cabe en 3 renglones a media rejilla: la cédula va a lo ancho
+      // y la fecha comparte renglón con el papel (estilos.css, .invitar-con-tope)
+      const puestos = ctx.describirPuestosLista();
       // Paso 5c de loop_031 (D5b-2): una cuenta nueva pasa el dígito verificador (P-5), así que la pista ya no ofrece «una nueva,
       // inventada». Ofrece la última de P-6 (2424242424, la de la tarea 16): las otras crean las cuentas de las tareas 25 a 27
-      const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' }, ancho: 'largo', enCompacto: 'entero',
+      const campoCedula = crearCampo({ id: 'invitar-cedula', etiqueta: 'Cédula', atributos: { inputmode: 'numeric' }, ancho: puestos ? 'completo' : 'largo', enCompacto: 'entero',
         pista: `${ctx.AJ.digitosCedula} números, sin guiones. Si ya tiene cuenta, se usa la suya. Para probar: ${D.CEDULAS_PARA_PROBAR.join(', ')} o una nueva válida (${D.CEDULAS_VALIDAS_PARA_PROBAR.at(-1)}).` });
       // Reconocer antes que recordar: al escribir una cédula con cuenta, se ve de quién es (y no se escribe otra vez).
       // Paso 3b (H3-2): el aviso va dentro del campo «Cédula», justo debajo de lo que lo causó.
-      campoCedula.append(crearElemento('div', { id: 'invitar-cuenta-zona', 'aria-live': 'polite' }));
-      return crearElemento('form', { id: 'form-invitar', clase: 'formulario-ficha', novalidate: true, 'aria-labelledby': 'invitar-titulo' }, [
+      campoCedula.append(crearZonaCuenta('invitar'));
+      return crearElemento('form', { id: 'form-invitar', clase: `formulario-ficha${puestos ? ' invitar-con-tope' : ''}`, novalidate: true, 'aria-labelledby': 'invitar-titulo' }, [
         crearElemento('h3', { id: 'invitar-titulo', texto: 'Invitar a alguien al equipo' }),
-        // loop_027 (D-85, §5.3): cédula, nombre, teléfono y hasta cuándo; si la cédula ya tiene cuenta, se usa la suya
-        // loop_030 (§4.5), paso 3b (regla de los 3 renglones): 6 · 6 / 6 · 6 / 12. La pista de la cédula y el error del teléfono
-        // piden media rejilla; «Papel» queda solo en su renglón, a lo ancho
+        puestos ? crearElemento('p', { clase: 'nota', id: 'invitar-puestos', texto: puestos }) : null,
+        // loop_034 (§6.2, §11.2; D-132): «cédula primero». cédula 6 · hasta 6 / y, sin cuenta, nombre 6 · celular 6 / correo 6 ·
+        // papel 6. Con los campos ocultos, el papel toma el renglón entero (estilos.css, :has): sin hueco en ningún caso
         crearElemento('div', { clase: 'rejilla-campos' }, [
           campoCedula,
-          crearCampo({ id: 'invitar-nombre', etiqueta: 'Nombres y apellidos', ancho: 'largo' }),
-          crearCampo({ id: 'invitar-telefono', etiqueta: 'Teléfono', tipo: 'tel', atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO }, ancho: 'largo',
-            enCompacto: 'mitad' }),
-          crearCampo({ id: 'invitar-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) }, ancho: 'largo', enCompacto: 'mitad',
+          crearCampo({ id: 'invitar-hasta', etiqueta: 'Hasta', tipo: 'date', opcional: true, atributos: { min: aTexto(HOY) }, ancho: 'largo',
             pista: `Para un postgradista, si lo deja vacío: ${ctx.AJ.mesesRotacionPropuesta} meses desde hoy.` }),
-          crearGrupoOpciones({ id: 'invitar-papel', leyenda: 'Papel', tipo: 'radio', valor: 'postgradista', ancho: 'completo',
+          ...crearCamposCuentaNueva('invitar', false),
+          crearGrupoOpciones({ id: 'invitar-papel', leyenda: 'Papel', tipo: 'radio', valor: 'postgradista', ancho: 'largo',
             opciones: [{ valor: 'postgradista', texto: 'Postgradista' }, { valor: 'tratante', texto: 'Tratante' }] }),
         ]),
         crearElemento('div', { clase: 'acciones-form' }, [
@@ -370,6 +454,8 @@
       if (!Object.hasOwn(permitido, cual) || !permitido[cual]) return;
       Object.assign(estado, { form: cual, hastaId: null, datosId: null, bajaError: null, prellenado: prellenado || null });
       pintar(`#${DESTINOS_FORM[cual]}`);
+      // Una cédula que llega escrita (pedido de acceso) ya dice si tiene cuenta (§6.2)
+      if (cual === 'relevo' || cual === 'invitar') revisarCedula(cual);
       if (cual === 'relevo' && quien.esTitular && !(prellenado && prellenado.saleId)) $('relevo-sale').focus();
       const formulario = $(`form-${cual}`);
       if (formulario) formulario.scrollIntoView({ block: 'nearest' });
@@ -397,11 +483,13 @@
       pintar(enfocar);
     }
 
+    // loop_034 (§6.2): más los datos de la cuenta nueva (los valida validarRelevo solo si la cédula no tiene cuenta)
     function leerRelevo(quien) {
       return {
-        saleId: quien.esTitular ? $('relevo-sale').value : quien.miembro.id,
+        saleId: quien.esTitular ? I.leerEleccion('relevo-sale') : quien.miembro.id,
         cedula: $('relevo-cedula').value.trim(),
         hasta: $('relevo-hasta').value,
+        nombre: $('relevo-nombre').value.trim(), telefono: $('relevo-telefono').value.trim(), correo: $('relevo-correo').value.trim(),
       };
     }
 
@@ -412,87 +500,152 @@
       return Boolean(primero);
     }
 
-    function enviarRelevo() {
+    // ---------- loop_033 (D-126, F6 a F10): validadores sin efectos (leen la pantalla; no pintan ni enfocan) ----------
+    // En el orden de la pantalla: el foco va al primer error que se ve
+    const IDS_INVITAR = Object.freeze({ cedula: 'invitar-cedula', hasta: 'invitar-hasta', papel: 'invitar-papel', nombre: 'invitar-nombre', telefono: 'invitar-telefono',
+      correo: 'invitar-correo' });
+    const IDS_DATOS_MIEMBRO = Object.freeze({ nombre: 'miembro-nombre' });
+
+    // loop_034 (C-9): con ctx.AJ (el dígito verificador de una cédula sin cuenta); sin él, validarRelevo lanzaba
+    // loop_038, tanda 2d (§8.1; D-036-6): más el tope de equipo, que da app.js con los parámetros de QUIRO (Q.validarRelevo no
+    // cambia). Gana la primera por campo: la del relevo (también la de «quién sale» que va a la cédula)
+    function revisarRelevo() {
       const quien = ctx.obtenerQuien();
       const datos = leerRelevo(quien);
-      const errores = Q.validarRelevo(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, quien, HOY);
-      const ids = { saleId: quien.esTitular ? 'relevo-sale' : 'relevo-cedula', cedula: 'relevo-cedula', hasta: 'relevo-hasta' };
-      if (!quien.esTitular && errores.saleId) errores.cedula = errores.cedula || errores.saleId;
+      const delRelevo = Q.validarRelevo(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, quien, HOY, ctx.AJ);
+      // Quien sale y no es titular no elige «Quién sale»: su error se ve en la cédula
+      if (!quien.esTitular && delRelevo.saleId) delRelevo.cedula = delRelevo.cedula || delRelevo.saleId;
+      const errores = Object.assign({}, ctx.validarRelevoAlEquipo(datos), delRelevo);
+      return { ids: { saleId: quien.esTitular ? 'relevo-sale' : 'relevo-cedula', cedula: 'relevo-cedula', hasta: 'relevo-hasta', nombre: 'relevo-nombre',
+        telefono: 'relevo-telefono', correo: 'relevo-correo' }, errores, datos, quien };
+    }
+
+    const leerInvitacion = () => ({ cedula: $('invitar-cedula').value.trim(), nombre: $('invitar-nombre').value.trim(), telefono: $('invitar-telefono').value.trim(),
+      correo: $('invitar-correo').value.trim(), papel: I.leerOpcionElegida('invitar-papel'), hasta: $('invitar-hasta').value });
+
+    // loop_036, tanda 2f (§5.5; D-103 (3), D-102 (2)): más el tope de equipo y el tratante en lista ajena, que da app.js con los
+    // parámetros de QUIRO (Q.validarInvitacion no cambia). Gana la primera por campo: la de la invitación
+    function revisarInvitacion() {
+      const datos = leerInvitacion();
+      const errores = Object.assign({}, ctx.validarIngresoAlEquipo(datos), Q.validarInvitacion(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, HOY, ctx.AJ));
+      return { ids: IDS_INVITAR, errores, datos };
+    }
+
+    // El error del modo va a «Quién la lleva» si es de ese dato; si no, al grupo del modo (mismo reparto que al enviar)
+    function revisarModo() {
+      const nuevo = I.leerOpcionElegida('modo-nuevo');
+      const llevaId = nuevo === 'autogestionada' ? I.leerEleccion('modo-lleva') : null;
+      const error = Q.validarCambioModo(ctx.obtenerModo(), nuevo, ctx.obtenerQuien(), ctx.obtenerEquipo(), llevaId, HOY);
+      const clave = nuevo === 'autogestionada' && /postgradista/.test(error || '') ? 'lleva' : 'nuevo';
+      return { ids: { nuevo: 'modo-nuevo', lleva: 'modo-lleva' }, errores: error ? { [clave]: error } : {}, nuevo, llevaId };
+    }
+
+    function revisarHasta() {
+      const miembro = ctx.registro.equipo.find((m) => m.id === estado.hastaId);
+      const error = miembro ? Q.validarHasta(miembro, $('miembro-hasta').value, HOY) : null;
+      return { ids: { hasta: 'miembro-hasta' }, errores: error ? { hasta: error } : {}, miembro };
+    }
+
+    // loop_034 (P3): solo el nombre (Q.corregirCuenta no recibe celular desde Equipo)
+    const leerDatosMiembro = () => ({ nombre: $(IDS_DATOS_MIEMBRO.nombre).value });
+    function revisarDatosMiembro() {
+      const { nombre } = Q.validarDatosCuenta(leerDatosMiembro());
+      return { ids: IDS_DATOS_MIEMBRO, errores: nombre ? { nombre } : {} };
+    }
+
+    const VALIDADORES = Object.freeze({
+      'form-invitar': revisarInvitacion,
+      'form-relevo': revisarRelevo,
+      'form-modo': revisarModo,
+      'form-hasta': revisarHasta,
+      'form-datos-miembro': revisarDatosMiembro,
+    });
+
+
+    // La cuenta nueva de quien llega o entra (§6.4): se crea justo antes de compartir o de agregarlo, nunca a medias
+    // (la vista ya validó todo). El celular se guarda en E.164 y el correo sin confirmar (registrarCuentaNueva).
+    const crearCuentaNueva = (datos) => ctx.guardarCuentas(Q.registrarCuentaNueva(ctx.registroCompleto.cuentas, ctx.obtenerCuentas(),
+      { cedula: datos.cedula, nombre: datos.nombre, telefono: datos.telefono, correo: datos.correo }).registradas);
+    const formatearCelular = (texto) => R.formatearCelular(R.normalizarCelular(texto) || R.limpiarCelular(texto));
+    const SE_CREO_LA_CUENTA = '. Se le creó su cuenta';
+
+    function enviarRelevo() {
+      const { ids, errores, datos, quien } = revisarRelevo();
       if (mostrarErrores(errores, ids)) return;
       const sale = ctx.obtenerEquipo().find((m) => m.id === datos.saleId);
-      const llega = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
-      const yaEsta = ctx.obtenerEquipo().find((m) => m.cuentaId === llega.cuentaId && Q.estaActivo(m, HOY));
+      const existente = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
+      const nombre = existente ? existente.nombre : datos.nombre;
+      const yaEsta = existente ? ctx.obtenerEquipo().find((m) => m.cuentaId === existente.cuentaId && Q.estaActivo(m, HOY)) : null;
       const hasta = yaEsta ? yaEsta.hasta : (datos.hasta || Q.proponerFinRotacion(aTexto(HOY), 'postgradista', ctx.AJ));
       ctx.pedirConfirmacion({
         titulo: '¿Compartir el acceso a la lista?',
-        texto: `Se le comparte la lista a ${llega.nombre}, en un paso. Revise que sea la persona correcta: verá los datos de los pacientes.`,
+        texto: `Se le comparte la lista a ${nombre}, en un paso. Revise que sea la persona correcta: verá los datos de los pacientes.`,
         detalle: [
-          `Quién llega: ${llega.nombre}, cédula ${llega.cedula}, con su propia cuenta`,
+          existente ? `Quién llega: ${nombre}, cédula ${existente.cedula}, con su propia cuenta`
+            : `Quién llega: ${nombre}, cédula ${datos.cedula}, celular ${formatearCelular(datos.telefono)}: se le crea su cuenta en QUIRO`,
           `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}${yaEsta ? ' (ya estaba en el equipo)' : ''}`,
           `Quién sale: ${sale.nombre}${sale.responsable ? '; deja de llevar la lista' : ''}`,
           `Lista: ${ctx.obtenerDefinicionLista().nombre}, ${ctx.obtenerHospital().nombre}`,
-          quien.esTitular ? 'Queda en los movimientos del equipo' : `Se avisa a ${nombreTitular()}`,
+          quien.esTitular ? 'Queda en los movimientos del equipo' : `Se avisa a ${nombrarAvisado()}`,
         ],
         accion: 'Compartir el acceso',
         alConfirmar: () => {
+          // loop_038 (§8.1): la regla vuelve a mirar el tope al confirmar (otra pestaña pudo llenarlo): si lanza, lo dice y nada cambia
+          try {
+            ctx.exigirRelevoAlEquipo(datos);
+          } catch (error) {
+            ctx.mostrarAvisoBreve(error.message);
+            return $('relevo-cedula') || $('titulo-equipo');
+          }
           const lista = ctx.registro;
+          if (!existente) crearCuentaNueva(datos);
           const r = Q.compartirAcceso(lista.equipo, ctx.obtenerCuentas(), datos, quien, ctx.obtenerModo(), HOY, ctx.AJ);
+          const llega = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
           lista.equipo = r.miembros;
           lista.pedidosAcceso = Q.atenderPedidos(lista.pedidosAcceso, llega.cuentaId, ctx.R.convertirMomentoATexto(new Date()));
           const nuevo = r.miembros.find((m) => m.id === r.llegaId);
-          const aviso = quien.esTitular ? '' : `. Se avisó a ${nombreTitular()}`;
+          const aviso = quien.esTitular ? '' : `. Se avisó a ${nombrarAvisado()}`;
+          const creada = existente ? '' : SE_CREO_LA_CUENTA;
           const quienComparte = quien.esTitular && quien.cuentaId !== sale.cuentaId ? `${quien.nombre} (titular), por ${sale.nombre},` : sale.nombre;
-          ctx.firmarEquipo(`${quienComparte} compartió el acceso con ${llega.nombre}, hasta el ${nuevo.hasta ? fechaLegible(nuevo.hasta) : 'sin fecha de fin'}${aviso}`);
+          ctx.firmarEquipo(`${quienComparte} compartió el acceso con ${llega.nombre}, hasta el ${nuevo.hasta ? fechaLegible(nuevo.hasta) : 'sin fecha de fin'}${aviso}${creada}`);
           Object.assign(estado, { form: null, prellenado: null });
-          guardarYPintar('#equipo-relevo-titulo', `Se compartió el acceso con ${llega.nombre}${aviso}.`);
+          guardarYPintar('#equipo-relevo-titulo', `Se compartió el acceso con ${llega.nombre}${aviso}${creada}.`);
           return document.activeElement;
         },
       });
     }
 
-    // loop_027 (§5.3): con una cédula que ya tiene cuenta se llenan nombre y teléfono, de solo lectura; si deja de
-    // encontrarla, se vacían y se vuelven editables.
-    function revisarCedulaInvitar() {
-      const cuenta = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), $('invitar-cedula').value);
-      const nombre = $('invitar-nombre');
-      const telefono = $('invitar-telefono');
-      if (cuenta) {
-        Object.assign(nombre, { value: cuenta.nombre, readOnly: true });
-        Object.assign(telefono, { value: cuenta.telefono || '', readOnly: true });
-        mostrarErrorCampo('invitar-nombre', null);
-        mostrarErrorCampo('invitar-telefono', null);
-        $('invitar-cuenta-zona').replaceChildren(crearElemento('p', { clase: 'nota nota--info', id: 'invitar-cuenta-existente',
-          texto: `Ya tiene cuenta en QUIRO: ${cuenta.nombre}. Se usa la suya; no se crea otra.` }));
-      } else if (nombre.readOnly) {
-        Object.assign(nombre, { value: '', readOnly: false });
-        Object.assign(telefono, { value: '', readOnly: false });
-        $('invitar-cuenta-zona').replaceChildren();
-      }
-    }
-
+    // loop_034 (§2.6; D-127): la confirmación y el aviso dicen que entra solo al equipo de esta lista
     function enviarInvitacion() {
-      const datos = { cedula: $('invitar-cedula').value.trim(), nombre: $('invitar-nombre').value.trim(), telefono: $('invitar-telefono').value.trim(),
-        papel: I.leerOpcionElegida('invitar-papel'), hasta: $('invitar-hasta').value };
-      const errores = Q.validarInvitacion(ctx.obtenerEquipo(), ctx.obtenerCuentas(), datos, HOY, ctx.AJ);
-      if (mostrarErrores(errores, { cedula: 'invitar-cedula', nombre: 'invitar-nombre', telefono: 'invitar-telefono', papel: 'invitar-papel', hasta: 'invitar-hasta' })) return;
+      const { ids, errores, datos } = revisarInvitacion();
+      if (mostrarErrores(errores, ids)) return;
       const existente = Q.buscarCuentaPorCedula(ctx.obtenerCuentas(), datos.cedula);
       const nombre = existente ? existente.nombre : datos.nombre;
       const hasta = datos.hasta || Q.proponerFinRotacion(aTexto(HOY), datos.papel, ctx.AJ);
+      const l = describirLista();
+      const deEstaLista = `esta lista (${l.servicio}, ${l.hospital})`;
       ctx.pedirConfirmacion({
         titulo: '¿Dar acceso a la lista?',
-        texto: `${nombre} verá los datos de los pacientes de esta lista. Revise que sea la persona correcta.`,
+        texto: `${nombre} entra solo al equipo de ${deEstaLista} y verá los datos de sus pacientes. Revise que sea la persona correcta.`,
         detalle: [existente ? `Quién: ${existente.nombre}, cédula ${existente.cedula}, con su propia cuenta (ya la tenía)`
-          : `Quién: ${datos.nombre}, cédula ${datos.cedula}, teléfono ${datos.telefono}: se le crea su cuenta en QUIRO`,
+          : `Quién: ${datos.nombre}, cédula ${datos.cedula}, celular ${formatearCelular(datos.telefono)}, correo ${R.normalizarCorreo(datos.correo)}: se le crea su cuenta en QUIRO`,
         `Papel: ${Q.PAPELES[datos.papel]}`, `Hasta: ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}`, `Lista: ${ctx.obtenerDefinicionLista().nombre}, ${ctx.obtenerHospital().nombre}`],
         accion: 'Dar acceso',
         alConfirmar: () => {
+          // §5.5: la regla vuelve a mirar el tope al confirmar (otra pestaña pudo llenarlo): si lanza, lo dice y nada cambia
+          try {
+            ctx.exigirIngresoAlEquipo(datos);
+          } catch (error) {
+            ctx.mostrarAvisoBreve(error.message);
+            return $('invitar-cedula') || $('titulo-equipo');
+          }
           const lista = ctx.registro;
-          if (!existente) ctx.guardarCuentas(Q.registrarCuentaNueva(ctx.registroCompleto.cuentas, ctx.obtenerCuentas(), datos).registradas);
+          if (!existente) crearCuentaNueva(datos);
           lista.equipo = Q.agregarMiembro(lista.equipo, ctx.obtenerCuentas(), datos, HOY, ctx.AJ);
-          const creada = existente ? '' : '. Se le creó su cuenta';
+          const creada = existente ? '' : SE_CREO_LA_CUENTA;
           ctx.firmarEquipo(`${nombre} entró al equipo como ${datos.papel}, hasta el ${hasta ? fechaLegible(hasta) : 'sin fecha de fin'}${creada}`);
           Object.assign(estado, { form: null });
-          guardarYPintar('#equipo-miembros-titulo', `${nombre} ya está en el equipo${creada}.`);
+          guardarYPintar('#equipo-miembros-titulo', `${nombre} ya está en el equipo de ${deEstaLista}${creada}.`);
           return document.activeElement;
         },
       });
@@ -503,8 +656,9 @@
       const miembro = ctx.obtenerEquipo().find((m) => m.id === estado.datosId);
       const cuentas = ctx.obtenerCuentas();
       const antes = cuentas[miembro.cuentaId];
-      const datos = { nombre: $('miembro-nombre').value, telefono: $('miembro-telefono').value };
-      if (mostrarErrores(Q.validarDatosCuenta(datos), { nombre: 'miembro-nombre', telefono: 'miembro-telefono' })) return;
+      const datos = leerDatosMiembro();
+      const { ids, errores } = revisarDatosMiembro();
+      if (mostrarErrores(errores, ids)) return;
       const registradas = Q.corregirCuenta(ctx.registroCompleto.cuentas, cuentas, miembro.cuentaId, datos);
       const cambios = Q.describirCambiosCuenta(antes, registradas[miembro.cuentaId]);
       const volver = `[data-miembro="${miembro.id}"] [data-corregir-datos]`;
@@ -522,15 +676,8 @@
     function enviarModo() {
       const quien = ctx.obtenerQuien();
       const actual = ctx.obtenerModo();
-      const nuevo = I.leerOpcionElegida('modo-nuevo');
-      const llevaId = nuevo === 'autogestionada' ? $('modo-lleva').value : null;
-      const error = Q.validarCambioModo(actual, nuevo, quien, ctx.obtenerEquipo(), llevaId, HOY);
-      if (error) {
-        const campo = nuevo === 'autogestionada' && /postgradista/.test(error) ? 'modo-lleva' : 'modo-nuevo';
-        mostrarErrorCampo(campo, error);
-        $(campo).focus();
-        return;
-      }
+      const { ids, errores, nuevo, llevaId } = revisarModo();
+      if (mostrarErrores(errores, ids)) return;
       const definicion = D.CATALOGO_AJUSTES.find((d) => d.id === 'C.1');
       const lleva = llevaId ? ctx.obtenerEquipo().find((m) => m.id === llevaId) : null;
       const porque = $('modo-porque').value.trim();
@@ -538,7 +685,8 @@
         titulo: '¿Cambiar el modo de la lista?',
         texto: 'Cambia quién propone y quién autoriza en esta lista. Queda en «Cambios de ajustes» y se avisa al equipo.',
         detalle: [`De: ${A.formatearValor(definicion, actual)}`, `A: ${A.formatearValor(definicion, nuevo)}`,
-          lleva ? `La lleva: ${lleva.nombre}` : `A cargo: ${nombreTitular()} (tratante titular)`, 'No se restablece: para volver, se cambia otra vez.'],
+          lleva ? `La lleva: ${lleva.nombre}` : (hayTratanteACargo() ? `A cargo: ${nombreTitular()} (tratante titular)` : 'A cargo: nadie (sin tratante a cargo)'),
+          'No se restablece: para volver, se cambia otra vez.'],
         accion: 'Cambiar el modo',
         alConfirmar: () => {
           const lista = ctx.registro;
@@ -559,14 +707,9 @@
 
     function enviarHasta() {
       const lista = ctx.registro;
-      const miembro = lista.equipo.find((m) => m.id === estado.hastaId);
+      const { ids, errores, miembro } = revisarHasta();
       const texto = $('miembro-hasta').value;
-      const error = Q.validarHasta(miembro, texto, HOY);
-      mostrarErrorCampo('miembro-hasta', error);
-      if (error) {
-        $('miembro-hasta').focus();
-        return;
-      }
+      if (mostrarErrores(errores, ids)) return;
       lista.equipo = lista.equipo.map((m) => (m.id === miembro.id ? Object.assign({}, m, { hasta: texto || null, hastaPropuesto: false }) : m));
       ctx.firmarEquipo(`Cambió hasta cuándo está ${miembro.nombre}: ${texto ? `hasta el ${fechaLegible(texto)}` : 'sin fecha de fin'}`);
       estado.hastaId = null;
@@ -601,11 +744,12 @@
       const lista = ctx.registro;
       const persona = ctx.obtenerPersona();
       lista.pedidosAcceso = Q.pedirAcceso(lista.pedidosAcceso, persona.cuentaId, persona.nombre, ctx.R.convertirMomentoATexto(new Date()));
-      ctx.firmarEquipo(`${persona.nombre} pidió el acceso a la lista. Se avisó a ${nombreTitular()}`);
+      ctx.firmarEquipo(`${persona.nombre} pidió el acceso a la lista. Se avisó a ${nombrarAvisado()}`);
       ctx.guardarRegistro();
       ctx.repintarTodo();
       $('aviso-solo-mirar-texto').focus();
-      ctx.mostrarAvisoBreve(`Se le avisó a ${nombreTitular()}. Él, o quien sale, le comparte el acceso.`);
+      ctx.mostrarAvisoBreve(hayTratanteACargo() ? `Se le avisó a ${nombreTitular()}. Él, o quien sale, le comparte el acceso.`
+        : `Se le avisó a ${nombrarAvisado()}. Quien sale le comparte el acceso.`);
     }
 
     function confirmarQueSigue() {
@@ -653,19 +797,23 @@
           'form-datos-miembro': enviarDatosMiembro };
         if (Object.hasOwn(formularios, evento.target.id)) formularios[evento.target.id]();
       });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale (opciones, listas y fechas: también «change»)
       pantalla.addEventListener('change', (evento) => {
         if (evento.target.name === 'modo-nuevo') $('modo-lleva-zona').hidden = evento.target.value !== 'autogestionada';
         if (evento.target.type === 'date') I.pintarLecturaFecha(evento.target);
+        I.atenderCorreccion(evento, VALIDADORES);
       });
       pantalla.addEventListener('input', (evento) => {
         if (evento.target.type === 'date') I.pintarLecturaFecha(evento.target);
-        if (evento.target.id === 'invitar-cedula') revisarCedulaInvitar();
+        if (evento.target.id === 'invitar-cedula') revisarCedula('invitar');
+        if (evento.target.id === 'relevo-cedula') revisarCedula('relevo');
+        I.atenderCorreccion(evento, VALIDADORES);
       });
     }
 
     const reiniciar = () => Object.assign(estado, { form: null, hastaId: null, datosId: null, bajaError: null, prellenado: null });
 
-    return Object.freeze({ pintar, crearAvisosLista, crearAvisoSoloMirar, abrirFormulario, conectarEventos, reiniciar, crearNotaCedula });
+    return Object.freeze({ pintar, crearAvisosLista, crearAvisoSoloMirar, abrirFormulario, conectarEventos, reiniciar, crearNotaCedula, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaEquipo = Object.freeze({ crear });

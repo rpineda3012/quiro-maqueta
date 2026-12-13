@@ -21,7 +21,8 @@
   const SESION_DE = crearMapa({ computador: 'la sesión del computador', tablet: 'la sesión de la tablet', telefono: 'la sesión del teléfono' });
   // loop_031 (§6.1): la causa de solo lectura que pone app.js cuando la cobertura de la lista terminó
   const CAUSA_COBERTURA = 'cobertura';
-  const SIN_CUENTA = 'No hay una cuenta de QUIRO con esa cédula. Quien entra al equipo necesita su propia cuenta: QUIRO no usa cuentas compartidas.';
+  // loop_034 (§5.3; D-129): la lista se cerró porque nadie la aceptó en el plazo. Como la cobertura, no tiene salida por el equipo.
+  const CAUSA_CERRADA = 'cerrada';
 
   function exigirNumero(ajustes, clave) {
     if (!ajustes || typeof ajustes[clave] !== 'number') throw new Error(`Falta el ajuste «${clave}»`);
@@ -79,6 +80,14 @@
     return { estado: 'activo', texto: 'Activo' };
   }
 
+  // loop_033 (§7; D-131 (2)): cómo se lee la última entrada de un miembro. Sin entrada: «Todavía no ha entrado.» solo si
+  // aún puede entrar (P8: de baja o con la rotación terminada, nada). null = no se muestra.
+  function describirUltimaEntrada(miembro, hoy) {
+    if (miembro.ultimaEntrada) return `Entró por última vez el ${R.formatearFechaConDia(R.leerFechaTexto(miembro.ultimaEntrada))}.`;
+    const yaNoEntra = Boolean(miembro.bajaEl) || (Boolean(miembro.hasta) && miembro.hasta < aTexto(hoy));
+    return yaNoEntra ? null : 'Todavía no ha entrado.';
+  }
+
   // ---------- Avisos (C.2, C.3, C.4): no se apagan ----------
   function calcularAvisoRotacion(miembro, hoy, ajustes) {
     const avisarDesde = exigirNumero(ajustes, 'diasAvisoFinRotacion');
@@ -134,22 +143,33 @@
   const limpiar = R.limpiarTexto;
   const estaVacio = (v) => limpiar(v) === '';
   const PREFIJO_CUENTA_NUEVA = 'c-';
-  const SIN_TELEFONO = 'Escriba el teléfono: la cuenta queda ligada a él.';
+  const SIN_TELEFONO = 'Escriba el celular: la cuenta queda ligada a él.';
 
+  // loop_034 (§4.8, L8): lo registrado sobre una cuenta del catálogo se une ENTERO (nombre, celular, correo, registro,
+  // huella y sus marcas), salvo la cédula, que es la del catálogo (D-12). Antes solo se unían nombre y teléfono, y un
+  // registro o un correo cambiados se perdían.
   function unirCuentas(catalogo, registradas) {
     const union = Object.assign({}, catalogo);
     Object.keys(registradas || {}).forEach((id) => {
       if (!Object.hasOwn(registradas, id)) return;
       const propia = registradas[id];
       const anteriores = Array.isArray(propia.nombresAnteriores) ? { nombresAnteriores: [...propia.nombresAnteriores] } : {};
-      // loop_031 (Q8): la confirmación del celular corregido viene de lo registrado, también sobre una cuenta del catálogo
-      const confirmado = typeof propia.telefonoConfirmado === 'boolean' ? { telefonoConfirmado: propia.telefonoConfirmado } : {};
       union[id] = Object.hasOwn(catalogo, id)
-        ? Object.assign({}, catalogo[id], { nombre: propia.nombre, telefono: propia.telefono }, confirmado, anteriores)
+        ? Object.assign({}, catalogo[id], propia, anteriores, { cedula: catalogo[id].cedula })
         : Object.assign({}, propia, anteriores);
     });
     return union;
   }
+
+  // loop_034 (§2.3, §4.7, §6.4): una cuenta por correo y por registro (D-134: los dos son únicos en QUIRO).
+  function buscarCuentaPor(cuentas, campo, normalizar, texto) {
+    const buscado = normalizar(texto);
+    if (buscado === '') return null;
+    const cuentaId = Object.keys(cuentas).find((id) => Object.hasOwn(cuentas, id) && normalizar(cuentas[id][campo]) === buscado);
+    return cuentaId ? Object.assign({ cuentaId }, cuentas[cuentaId]) : null;
+  }
+  const buscarCuentaPorCorreo = (cuentas, correo) => buscarCuentaPor(cuentas, 'correo', R.normalizarCorreo, correo);
+  const buscarCuentaPorRegistro = (cuentas, registro) => buscarCuentaPor(cuentas, 'registroProfesional', R.normalizarRegistro, registro);
 
   // Paso 3b (H3-1): lo firmado queda con el nombre de ese momento; «Mis acciones» lo busca con todos los nombres de la
   // cuenta, el de hoy primero.
@@ -159,8 +179,10 @@
     return [cuenta.nombre, ...anteriores.filter((n) => n !== cuenta.nombre)];
   }
 
+  // loop_033 (§5.4; D-131 (1)): el dato de contacto de una cuenta es un celular de Ecuador (R.validarCelularCuenta).
   function validarTelefonoCuenta(texto) {
-    return estaVacio(texto) ? SIN_TELEFONO : R.validarTelefono(texto);
+    // Paso 3c (Q4b-1): el vacío se mira sobre lo visible (solo marcas invisibles es vacío)
+    return estaVacio(R.limpiarCelular(texto)) ? SIN_TELEFONO : R.validarCelularCuenta(texto);
   }
 
   function validarDatosCuenta(datos) {
@@ -172,61 +194,104 @@
     return errores;
   }
 
+  // loop_034 (§6.2 a §6.4; D-132, D-133 (1), P5): la cuenta nueva de quien entra (invitar) o llega (relevo) pide nombre,
+  // celular y correo (el aviso de entrada le llega al correo). La cédula ya pasó el dígito verificador.
+  function validarDatosCuentaNueva(cuentas, d) {
+    const errores = {};
+    if (estaVacio(d.nombre)) errores.nombre = 'Escriba los nombres y apellidos: con esa cédula no hay cuenta en QUIRO y se le crea una.';
+    const telefono = estaVacio(R.limpiarCelular(d.telefono)) ? 'Escriba el celular.' : R.validarCelularCuenta(d.telefono);
+    if (telefono) errores.telefono = telefono;
+    const correo = estaVacio(d.correo) ? 'Escriba el correo: ahí le llega el aviso para entrar a QUIRO.'
+      : R.validarCorreo(d.correo) || (buscarCuentaPorCorreo(cuentas, d.correo) ? 'Ese correo ya es de otra cuenta de QUIRO: revise la cédula.' : null);
+    if (correo) errores.correo = correo;
+    return errores;
+  }
+
+  // Una cédula sin cuenta: primero su dígito verificador (loop_031, §3.4); si vale, los datos de la cuenta nueva.
+  function validarCedulaSinCuenta(cuentas, d, ajustes) {
+    const cedula = R.validarCedulaPersona(d.cedula, ajustes);
+    return cedula ? { cedula } : validarDatosCuentaNueva(cuentas, d);
+  }
+
+  // loop_034 (§6.2; D-132): «cédula primero». Lo que la zona de la cuenta hace al escribir la cédula (relevo, «Invitar» y
+  // el titular de «Agregar lista»): incompleta → nada; con cuenta → su nombre; sin cuenta y válida → aparecen nombre,
+  // celular y correo, sin error; sin cuenta e inválida → nada (el error sale al enviar, D-126).
+  const ESTADOS_CEDULA = crearMapa({ incompleta: 'incompleta', existente: 'existente', nueva: 'nueva', invalida: 'invalida' });
+  function describirCedulaEscrita(cuentas, cedula, ajustes) {
+    const digitos = exigirNumero(ajustes, 'digitosCedula');
+    const limpia = limpiar(cedula);
+    const cuenta = limpia === '' ? null : buscarCuentaPorCedula(cuentas, limpia);
+    if (cuenta) return { estado: ESTADOS_CEDULA.existente, cuenta };
+    if (limpia.length < digitos) return { estado: ESTADOS_CEDULA.incompleta, cuenta: null };
+    return { estado: R.validarCedulaPersona(limpia, ajustes) ? ESTADOS_CEDULA.invalida : ESTADOS_CEDULA.nueva, cuenta: null };
+  }
+
   // Gana la primera fila de la matriz de §5.2 que aplica para la cédula. validarCedula corre solo cuando no hay cuenta
   // (la de una cuenta existente ya es válida); por eso quien invita una cuenta del catálogo no necesita los ajustes.
   function validarInvitacion(miembros, cuentas, datos, hoy, ajustes) {
     const d = datos || {};
-    const errores = {};
+    let errores = {};
     const cuenta = estaVacio(d.cedula) ? null : buscarCuentaPorCedula(cuentas, d.cedula);
-    if (estaVacio(d.cedula)) errores.cedula = 'Escriba la cédula.';
+    if (estaVacio(d.cedula)) errores.cedula = 'Escriba la cédula de quien entra al equipo.';
     else if (cuenta && miembros.some((m) => m.cuentaId === cuenta.cuentaId && estaActivo(m, hoy))) errores.cedula = `${cuenta.nombre} ya está en el equipo.`;
-    else if (!cuenta) {
-      // loop_031 (§3.4): toda cuenta nueva pasa el dígito verificador; una cédula con cuenta no se revalida
-      const cedula = R.validarCedulaPersona(d.cedula, ajustes);
-      if (cedula) errores.cedula = cedula;
-      else {
-        if (estaVacio(d.nombre)) errores.nombre = 'Escriba los nombres y apellidos: con esa cédula no hay cuenta en QUIRO y se le crea una.';
-        const telefono = validarTelefonoCuenta(d.telefono);
-        if (telefono) errores.telefono = telefono;
-      }
-    }
+    else if (!cuenta) errores = validarCedulaSinCuenta(cuentas, d, ajustes);
     if (!esClave(PAPELES, d.papel)) errores.papel = 'Elija el papel: tratante o postgradista.';
     const hasta = validarFechaFinNueva(d.hasta, hoy);
     if (hasta) errores.hasta = hasta;
     return errores;
   }
 
+  // loop_034 (§4.6, §6.4, D-133 (1)): el celular se guarda en E.164 (un celular viejo que no cumple, limpio, como está); el
+  // correo es obligatorio (R-2), normalizado y sin confirmar (lo confirma su dueño). Sin correo, mal formado o de otra cuenta lanza.
   function registrarCuentaNueva(registradas, cuentas, datos) {
     const d = datos || {};
     const cedula = limpiar(d.cedula);
     if (cedula === '') throw new Error('Falta la cédula de la cuenta nueva');
     if (buscarCuentaPorCedula(cuentas, cedula)) throw new Error(`La cédula ${cedula} ya tiene cuenta en QUIRO: no se crea otra`);
     lanzarPrimerError(validarDatosCuenta(d));
+    if (estaVacio(d.correo)) throw new Error('Escriba el correo: ahí le llega el aviso para entrar a QUIRO.');
+    const correo = R.validarCorreo(d.correo) || (buscarCuentaPorCorreo(cuentas, d.correo) ? 'Ese correo ya es de otra cuenta de QUIRO: revise la cédula.' : null);
+    if (correo) throw new Error(correo);
     const cuentaId = `${PREFIJO_CUENTA_NUEVA}${cedula}`;
-    const nueva = { nombre: limpiar(d.nombre), cedula, telefono: limpiar(d.telefono), registroProfesional: '' };
+    // Paso 3b (Q4-2): el celular se guarda sin caracteres invisibles
+    const nueva = { nombre: limpiar(d.nombre), cedula, telefono: R.normalizarCelular(d.telefono) || R.limpiarCelular(d.telefono), registroProfesional: '',
+      correo: R.normalizarCorreo(d.correo), correoConfirmado: false };
     return { registradas: Object.assign({}, registradas, { [cuentaId]: nueva }), cuentaId };
   }
 
+  // El mismo celular escrito distinto no es otro celular (§4.6): se compara en E.164, o limpio si alguno no la tiene.
+  function esMismoCelular(a, b) {
+    const na = R.normalizarCelular(a);
+    const nb = R.normalizarCelular(b);
+    return na !== null && nb !== null ? na === nb : R.limpiarCelular(a) === R.limpiarCelular(b);
+  }
+
+  // loop_034 (P3; D-133 (3)): desde Equipo se corrige solo el nombre. El celular lo cambia su dueño en «Mi cuenta», con un
+  // código a su correo: si llega otro celular, lanza. Lo demás de la cuenta (correo, registro, huella) se conserva.
   function corregirCuenta(registradas, cuentas, cuentaId, datos) {
     if (typeof cuentaId !== 'string' || !Object.hasOwn(cuentas, cuentaId)) throw new Error(`La cuenta ${cuentaId} no existe`);
-    lanzarPrimerError(validarDatosCuenta(datos));
+    const d = datos || {};
+    if (estaVacio(d.nombre)) throw new Error('Escriba los nombres y apellidos.');
     const actual = cuentas[cuentaId];
-    const nombre = limpiar(datos.nombre);
-    const telefono = limpiar(datos.telefono);
-    const corregida = { nombre, cedula: actual.cedula, telefono, registroProfesional: actual.registroProfesional || '' };
-    // loop_031 (Q7): un celular nuevo pierde la confirmación; los dos datos del alta se conservan si la cuenta los tenía
-    if (typeof actual.telefonoConfirmado === 'boolean') corregida.telefonoConfirmado = actual.telefonoConfirmado && telefono === limpiar(actual.telefono);
-    if (typeof actual.registroPorValidar === 'boolean') corregida.registroPorValidar = actual.registroPorValidar;
+    if (d.telefono !== undefined && !esMismoCelular(d.telefono, actual.telefono)) {
+      throw new Error('El celular lo cambia cada persona en «Mi cuenta», con un código a su correo.');
+    }
+    const nombre = limpiar(d.nombre);
+    const propia = registradas && Object.hasOwn(registradas, cuentaId) ? registradas[cuentaId] : actual;
+    const corregida = Object.assign({}, propia, { nombre, cedula: actual.cedula, registroProfesional: actual.registroProfesional || '' });
+    delete corregida.nombresAnteriores;
     // H3-1: el nombre que deja de usar se guarda (sin repetir) para seguir encontrando lo que firmó con él
     const anteriores = [...new Set(listarNombresDeCuenta(actual).slice(1).concat(actual.nombre))].filter((n) => n !== nombre);
     if (anteriores.length > 0) corregida.nombresAnteriores = anteriores;
     return Object.assign({}, registradas, { [cuentaId]: corregida });
   }
 
+  // loop_034 (Q4-3, amenaza A7): lo que ve el equipo en sus movimientos. El celular sin números; correo y registro no
+  // van (no son del equipo). El antes → después completo queda en la auditoría de la cuenta (cuenta.js).
   function describirCambiosCuenta(antes, despues) {
     const cambios = [];
     if (limpiar(antes.nombre) !== limpiar(despues.nombre)) cambios.push(`nombre «${limpiar(antes.nombre)}» → «${limpiar(despues.nombre)}»`);
-    if (limpiar(antes.telefono) !== limpiar(despues.telefono)) cambios.push(`teléfono «${limpiar(antes.telefono)}» → «${limpiar(despues.telefono)}»`);
+    if (!esMismoCelular(antes.telefono, despues.telefono)) cambios.push('celular');
     return cambios.join('; ');
   }
 
@@ -310,7 +375,9 @@
   }
 
   // ---------- Relevo: «Compartir el acceso con quien llega», en un paso (C.5, D-59) ----------
-  function validarRelevo(miembros, cuentas, datos, quien, hoy) {
+  // loop_034 (§6.2 a §6.4; D-132): «cédula primero», como «Invitar». Con cuenta, se usa la suya; sin cuenta, se piden
+  // nombre, celular y correo para crearla (sin SIN_CUENTA). ajustes: para el dígito verificador de una cédula sin cuenta.
+  function validarRelevo(miembros, cuentas, datos, quien, hoy, ajustes) {
     const d = datos || {};
     const errores = {};
     const sale = miembros.find((m) => m.id === d.saleId);
@@ -318,21 +385,25 @@
     else if (sale.titular) errores.saleId = 'Del tratante titular no se hace relevo aquí: la lista es suya.';
     else if (sale.bajaEl) errores.saleId = `${sale.nombre} ya está de baja.`;
     else if (quien.causaSoloMirar === CAUSA_COBERTURA) errores.saleId = 'La lista está en solo lectura: nadie comparte el acceso hasta que vuelva a tener cobertura.';
+    else if (quien.causaSoloMirar === CAUSA_CERRADA) errores.saleId = 'La lista se cerró: nadie comparte el acceso.';
     else if (quien.soloMirar && !quien.esTitular) errores.saleId = 'Mientras la lista está solo para mirar, el acceso lo comparte solo el tratante titular. Usted puede pedirlo.';
     else if (!quien.esTitular && quien.cuentaId !== sale.cuentaId) errores.saleId = 'El acceso lo comparte el tratante titular o quien sale.';
-    const cuenta = buscarCuentaPorCedula(cuentas, d.cedula);
-    if (!cuenta) errores.cedula = SIN_CUENTA;
+    const cuenta = estaVacio(d.cedula) ? null : buscarCuentaPorCedula(cuentas, d.cedula);
+    if (estaVacio(d.cedula)) errores.cedula = 'Escriba la cédula de quien llega.';
+    else if (!cuenta) Object.assign(errores, validarCedulaSinCuenta(cuentas, d, ajustes));
     else if (sale && cuenta.cuentaId === sale.cuentaId) errores.cedula = 'Quien llega tiene que ser otra persona, con su propia cuenta.';
     const hasta = validarFechaFinNueva(d.hasta, hoy);
     if (hasta) errores.hasta = hasta;
     return errores;
   }
 
+  // Sigue exigiendo la cuenta de quien llega (§6.4): quien llama la crea antes con registrarCuentaNueva, nunca a medias.
   function compartirAcceso(miembros, cuentas, datos, quien, modo, hoy, ajustes) {
-    lanzarPrimerError(validarRelevo(miembros, cuentas, datos, quien, hoy));
+    lanzarPrimerError(validarRelevo(miembros, cuentas, datos, quien, hoy, ajustes));
     if (!esClave(MODOS, modo)) throw new Error(`El modo «${modo}» no existe`);
     const sale = buscarMiembro(miembros, datos.saleId);
     const cuenta = buscarCuentaPorCedula(cuentas, datos.cedula);
+    if (!cuenta) throw new Error('Quien llega todavía no tiene su cuenta en QUIRO: se crea antes de compartir el acceso.');
     const cuando = aTexto(hoy);
     const pasaLaLista = modo === 'autogestionada' && sale.responsable;
     let lista = miembros.map((m) => (m.id === sale.id ? Object.assign({}, m, { relevo: { a: cuenta.cuentaId, cuando }, responsable: false }) : m));
@@ -353,6 +424,7 @@
   function validarCambioModo(actual, nuevo, quien, miembros, responsableId, hoy) {
     if (!quien || !quien.esTitular) return 'El modo lo cambia solo el tratante titular.';
     if (quien.causaSoloMirar === CAUSA_COBERTURA) return 'La lista está en solo lectura: el modo no se cambia hasta que vuelva a tener cobertura.';
+    if (quien.causaSoloMirar === CAUSA_CERRADA) return 'La lista se cerró: el modo no se cambia.';
     if (!esClave(MODOS, nuevo)) return 'Elija el modo: dirigida por el tratante o autogestionada.';
     if (nuevo === actual) return `La lista ya es ${MODOS[nuevo].toLowerCase()}.`;
     if (nuevo === 'autogestionada') {
@@ -372,8 +444,9 @@
   // H3 de la revisión (decisión del Director): con la lista solo para mirar, el acceso lo comparte solo el tratante
   // titular (los demás lo piden); antes, el titular o quien sale, si todavía no hizo su relevo (D-59).
   // loop_031 (§6.2): en solo lectura por cobertura nadie comparte el acceso, tampoco el titular (la salida es el plan).
+  // loop_034 (§5.3): en una lista cerrada, tampoco
   function puedeCompartirAcceso(quien) {
-    if (!quien || quien.causaSoloMirar === CAUSA_COBERTURA) return false;
+    if (!quien || quien.causaSoloMirar === CAUSA_COBERTURA || quien.causaSoloMirar === CAUSA_CERRADA) return false;
     if (quien.esTitular) return true;
     if (quien.soloMirar) return false;
     return Boolean(quien.miembro && !quien.miembro.titular && !quien.miembro.relevo);
@@ -385,9 +458,12 @@
   const esMomento = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && Boolean(R.leerMomentoTexto(v));
   const esCuenta = (cuentas, id) => typeof id === 'string' && Object.hasOwn(cuentas, id);
 
+  // loop_035 (§5.1): bajaPor, opcional, solo 'administrador' (la baja que hizo quien administra el hospital: se puede revertir)
+  const BAJA_POR_ADMINISTRADOR = 'administrador';
   function esMiembroValido(m, cuentas) {
     if (!esObjetoPlano(m) || typeof m.id !== 'string' || !esCuenta(cuentas, m.cuentaId) || !esClave(PAPELES, m.papel)) return false;
     if (!R.leerFechaTexto(m.desde) || ![m.hasta, m.bajaEl, m.ultimaEntrada, m.confirmoSigueEl].every(esFechaONula)) return false;
+    if (Object.hasOwn(m, 'bajaPor') && m.bajaPor !== BAJA_POR_ADMINISTRADOR) return false;
     if (m.relevo === null || m.relevo === undefined) return true;
     return esObjetoPlano(m.relevo) && esCuenta(cuentas, m.relevo.a) && Boolean(R.leerFechaTexto(m.relevo.cuando));
   }
@@ -406,10 +482,26 @@
   // nombresAnteriores (paso 3b, H3-1) es opcional: un guardado de antes no lo trae.
   // loop_031 (Q6): telefonoConfirmado y registroPorValidar, booleanos u omitidos (ausente = falso).
   const esBooleanoOAusente = (v) => v === undefined || typeof v === 'boolean';
+  // loop_034 (§3.6, §4.8; D-034-1, amenaza A1): la contraseña se guarda solo como huella PBKDF2-SHA-256 (sal de 16 bytes,
+  // huella de 32, al menos 100 000 iteraciones). Un texto, o cualquier otra forma, hace inválida la cuenta (G7).
+  const HUELLA = Object.freeze({ algoritmo: 'PBKDF2-SHA-256', iteracionesMinimas: 100000, bytesSal: 16, bytesHuella: 32 });
+  const CLAVES_HUELLA = Object.freeze(['algoritmo', 'huella', 'iteraciones', 'sal']);
+  function contarBytesBase64(texto) {
+    if (typeof texto !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(texto) || texto.length % 4 !== 0) return -1;
+    return (texto.length / 4) * 3 - (texto.endsWith('==') ? 2 : texto.endsWith('=') ? 1 : 0);
+  }
+  const esHuellaGuardadaValida = (h) => esObjetoPlano(h) && Object.keys(h).sort().join() === CLAVES_HUELLA.join()
+    && h.algoritmo === HUELLA.algoritmo && Number.isInteger(h.iteraciones) && h.iteraciones >= HUELLA.iteracionesMinimas
+    && contarBytesBase64(h.sal) === HUELLA.bytesSal && contarBytesBase64(h.huella) === HUELLA.bytesHuella;
+  const esMomentoOAusente = (v) => v === undefined || esMomento(v);
+  const esCorreoOAusente = (v) => v === undefined || (typeof v === 'string' && v.trim() !== '' && R.validarCorreo(v) === null);
   const esCuentaGuardadaValida = (c) => esObjetoPlano(c) && esTextoConLetras(c.nombre)
     && typeof c.cedula === 'string' && typeof c.telefono === 'string' && typeof c.registroProfesional === 'string'
     && (c.nombresAnteriores === undefined || (Array.isArray(c.nombresAnteriores) && c.nombresAnteriores.every(esTextoConLetras)))
-    && esBooleanoOAusente(c.telefonoConfirmado) && esBooleanoOAusente(c.registroPorValidar);
+    && esBooleanoOAusente(c.telefonoConfirmado) && esBooleanoOAusente(c.registroPorValidar)
+    && esCorreoOAusente(c.correo) && esBooleanoOAusente(c.correoConfirmado) && esBooleanoOAusente(c.registroDeclarado)
+    && (c.contrasena === undefined || esHuellaGuardadaValida(c.contrasena))
+    && esMomentoOAusente(c.contrasenaCreadaEl) && esMomentoOAusente(c.contrasenaCambiadaEl);
 
   // Dos cuentas nuevas no pueden repetir la cédula: el id «c-<cédula>» es la clave del objeto y la cédula debe coincidir
   // con él (paso 3b, H3-5: por eso no hace falta otra revisión de repetidas).
@@ -455,16 +547,24 @@
     MODOS,
     TIPOS_EQUIPO,
     CAUSA_COBERTURA,
+    CAUSA_CERRADA,
     proponerFinRotacion,
     validarHasta,
     estaActivo,
     describirMiembro,
+    describirUltimaEntrada,
     calcularAvisoRotacion,
     calcularAvisoSigue,
     confirmarQueSigue,
     listarInactivos,
     buscarCuentaPorCedula,
+    esMismoCelular,
+    buscarCuentaPorCorreo,
+    buscarCuentaPorRegistro,
+    esHuellaGuardadaValida,
     validarInvitacion,
+    ESTADOS_CEDULA,
+    describirCedulaEscrita,
     agregarMiembro,
     unirCuentas,
     validarDatosCuenta,
@@ -486,6 +586,7 @@
     aplicarModoAMiembros,
     puedeAdministrarEquipo,
     puedeCompartirAcceso,
+    BAJA_POR_ADMINISTRADOR,
     esMiembroValido,
     esPedidoValido,
     esSesionesValidas,

@@ -115,22 +115,11 @@
     return null;
   }
 
-  function validarEdad(texto, ajustes) {
-    const maxima = exigirAjuste(ajustes, 'edadMaxima');
-    const limpio = String(texto || '').trim();
-    if (limpio === '') return 'Escriba la edad en años.';
-    const edad = Number(limpio);
-    if (!/^-?\d+$/.test(limpio) || edad < 0 || edad > maxima) {
-      return `La edad va de 0 a ${maxima} años, en números enteros.`;
-    }
-    return null;
-  }
-
   // Un validador por campo obligatorio; los campos «de esta lista» (lado, observaciones) son opcionales.
+  // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §3): la fecha de nacimiento, el documento y la nacionalidad los valida
+  // identidad_paciente.js; aquí quedan el nombre, el diagnóstico y la cirugía.
   const VALIDADORES_PACIENTE = Object.freeze({
     nombre: (v) => (estaVacio(v) ? 'Escriba los nombres y apellidos.' : null),
-    cedula: (v, aj) => validarCedula(v, aj),
-    edad: (v, aj) => validarEdad(v, aj),
     diagnostico: (v) => (estaVacio(v) ? 'Escriba el diagnóstico.' : null),
     cirugia: (v) => (estaVacio(v) ? 'Elija la cirugía de la lista.' : null),
   });
@@ -147,12 +136,6 @@
       if (mensaje) errores[campo] = mensaje;
     });
     return errores;
-  }
-
-  function buscarRepetidoPorCedula(pacientes, cedula) {
-    const buscada = String(cedula || '').trim();
-    if (buscada === '') return null;
-    return pacientes.find((p) => p.cedula === buscada) || null;
   }
 
   function validarTipoLocal(nombre, existentes) {
@@ -642,10 +625,10 @@
   }
 
   // Paso 3d (H3c-1): defensa en la regla; un paciente cerrado o una lista sin permiso no cambian sus datos.
-  function aplicarDatosPaciente(paciente, borrador, permisos) {
+  function aplicarDatosPaciente(paciente, borrador, permisos, formatear) {
     if (!puedeModificarDatosPaciente(paciente, permisos)) throw new Error('Los datos de este paciente no se pueden modificar');
     const nuevos = Object.fromEntries(Object.keys(CAMPOS_DATOS_PACIENTE).map((campo) => [campo, limpiarTexto(borrador[campo])]));
-    const cambios = describirCambiosDatosPaciente(paciente, nuevos);
+    const cambios = describirCambiosDatosPaciente(paciente, nuevos, formatear);
     Object.assign(paciente, nuevos);
     return cambios;
   }
@@ -677,32 +660,103 @@
   // ---------- loop_027: teléfonos y alergias del paciente (§4.1) ----------
   const MAXIMO_LETRAS_TELEFONO = 20;
   const MAXIMO_LETRAS_ALERGIAS = 200;
-  const MINIMO_NUMEROS_TELEFONO = 7;
-  const MAXIMO_NUMEROS_TELEFONO = 15;
   const CAMPOS_DATOS_PACIENTE = Object.freeze({
     telefono: 'Teléfono del paciente', telefonoFamiliar: 'Teléfono de un familiar', alergias: 'Alérgico a', observaciones: 'Observaciones',
   });
   const limpiarTexto = (valor) => String(valor === undefined || valor === null ? '' : valor).trim();
 
-  // Tolerante (WCAG 2.2, 3.3.1): se acepta como la persona lo escribe; solo se cuentan los números.
-  function validarTelefono(texto) {
+  // loop_043, tanda 2b (DISENO_IDENTIDAD_PACIENTE.md §10): el teléfono del paciente y del familiar lleva el código del país y su
+  // regla vive en identidad_paciente.js (validarTelefonoPaciente); validarTelefono y validarDatosContacto se retiraron.
+
+  // loop_033 (DISENO_DEFECTOS_Y_TEXTOS.md §5.3; D-131 (1), D-133 (2)): el celular de una CUENTA es un celular de Ecuador
+  // (Plan Técnico Fundamental de Numeración, ARCOTEL; UIT 2008: 09 + 8 cifras; E.164: +593 sin el 0). Residuo K1: confirmar
+  // contra la tabla de ARCOTEL antes de datos reales.
+  const CELULAR_CIFRAS = 10;
+  const CELULAR_PREFIJO = '09';
+  const CELULAR_CODIGO_PAIS = '593';
+  const CELULAR_CIFRAS_TRAS_CODIGO = 9;
+  const CELULAR_INICIO_TRAS_CODIGO = '9';
+
+  // Paso 3b (Q4-2; Unicode UAX #9): lo que no se ve no cuenta. Se quitan las marcas de dirección (U+200E, U+200F,
+  // U+202A a U+202E, U+2066 a U+2069), las de ancho cero (U+200B a U+200D) y U+FEFF, que trae un número copiado de
+  // contactos o de WhatsApp; el espacio duro (U+00A0) y el tabulador valen como espacio. Esto es lo que se guarda (P5:
+  // «como se escribió» vale para lo visible).
+  const INVISIBLES_CELULAR = /[\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{FEFF}]/gu;
+  const ESPACIOS_COMO_ESPACIO = /[\u{00A0}\t]/gu;
+  const limpiarCelular = (texto) => limpiarTexto(String(texto === undefined || texto === null ? '' : texto)
+    .replace(INVISIBLES_CELULAR, '').replace(ESPACIOS_COMO_ESPACIO, ' '));
+
+  function validarCelularCuenta(texto) {
+    const limpio = limpiarCelular(texto);
+    if (limpio === '') return null;
+    // Separadores visibles: espacio, guion, punto y paréntesis (otro espacio raro, un salto de renglón o letras, no)
+    if (!/^\+?[\d \-.()]+$/.test(limpio)) return 'El celular lleva solo números; puede llevar espacios o guiones, y +593 al inicio.';
+    const numeros = limpio.replace(/\D/g, '');
+    if (limpio.startsWith('+')) {
+      if (!numeros.startsWith(CELULAR_CODIGO_PAIS)) return `Solo se acepta un celular de Ecuador: empieza con ${CELULAR_PREFIJO} o con +${CELULAR_CODIGO_PAIS}.`;
+      const resto = numeros.slice(CELULAR_CODIGO_PAIS.length);
+      if (resto.length !== CELULAR_CIFRAS_TRAS_CODIGO) return `Después de +${CELULAR_CODIGO_PAIS} van ${CELULAR_CIFRAS_TRAS_CODIGO} números; tiene ${resto.length}.`;
+      if (!resto.startsWith(CELULAR_INICIO_TRAS_CODIGO)) {
+        return `Después de +${CELULAR_CODIGO_PAIS}, el celular empieza con ${CELULAR_INICIO_TRAS_CODIGO}; este empieza con ${resto[0]}.`;
+      }
+      return null;
+    }
+    if (numeros.length !== CELULAR_CIFRAS) return `El celular lleva ${CELULAR_CIFRAS} números; tiene ${numeros.length}.`;
+    if (!numeros.startsWith(CELULAR_PREFIJO)) return `El celular de Ecuador empieza con ${CELULAR_PREFIJO}; este empieza con ${numeros.slice(0, CELULAR_PREFIJO.length)}.`;
+    return null;
+  }
+
+  // loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §4.6; UIT-T E.164): un solo formato al guardar y al comparar, «+5939XXXXXXXX».
+  // null = no cumple la regla de la cuenta (o vacío): quien llama compara entonces lo limpio, y guarda como está.
+  const E164_ECUADOR = new RegExp(`^\\+${CELULAR_CODIGO_PAIS}(${CELULAR_INICIO_TRAS_CODIGO}\\d{${CELULAR_CIFRAS_TRAS_CODIGO - 1}})$`);
+  function normalizarCelular(texto) {
+    const limpio = limpiarCelular(texto);
+    if (limpio === '' || validarCelularCuenta(limpio)) return null;
+    const numeros = limpio.replace(/\D/g, '');
+    return `+${CELULAR_CODIGO_PAIS}${numeros.slice(-CELULAR_CIFRAS_TRAS_CODIGO)}`;
+  }
+
+  // loop_034 (§3.1, §4.7): la forma del correo y del registro profesional viven aquí, con la del celular y la cédula, para
+  // que equipo.js, alta.js y cuenta.js usen una sola regla sin depender unos de otros (cuenta.js las re-exporta, C-2).
+  const CORREO_MAXIMO = 254;
+  const CORREO_LOCAL_MAXIMO = 64;
+  const normalizarCorreo = (texto) => limpiarTexto(texto).toLowerCase();
+
+  // → null (vale, o vacío: el vacío lo decide quien llama) o el texto de la primera fila de §3.1 que aplica.
+  function validarCorreo(texto) {
     const limpio = limpiarTexto(texto);
     if (limpio === '') return null;
-    if (!/^[\d\s\-.()+]+$/.test(limpio)) return 'El teléfono lleva números; puede llevar espacios, guiones, puntos, paréntesis o «+».';
-    const numeros = limpio.replace(/\D/g, '').length;
-    if (numeros < MINIMO_NUMEROS_TELEFONO || numeros > MAXIMO_NUMEROS_TELEFONO) {
-      return `El teléfono lleva entre ${MINIMO_NUMEROS_TELEFONO} y ${MAXIMO_NUMEROS_TELEFONO} números; tiene ${numeros}.`;
+    const largo = [...limpio].length;
+    if (largo > CORREO_MAXIMO) return `El correo lleva hasta ${CORREO_MAXIMO} caracteres; tiene ${largo}.`;
+    const partes = limpio.split('@');
+    if (/\s/u.test(limpio) || partes.length !== 2) return 'El correo lleva una sola @ y no lleva espacios.';
+    const [local, dominio] = partes;
+    if (local === '' || [...local].length > CORREO_LOCAL_MAXIMO) return `Antes de la @ va su nombre de correo (hasta ${CORREO_LOCAL_MAXIMO} caracteres).`;
+    if (!dominio.includes('.') || dominio.startsWith('.') || dominio.endsWith('.') || dominio.includes('..')) {
+      return 'Después de la @ va el dominio con su punto, por ejemplo .ec o .com.';
     }
     return null;
   }
 
-  function validarDatosContacto(datos) {
-    const errores = {};
-    ['telefono', 'telefonoFamiliar'].forEach((campo) => {
-      const mensaje = validarTelefono((datos || {})[campo]);
-      if (mensaje) errores[campo] = mensaje;
-    });
-    return errores;
+  // Para comparar registros (D-134 (2): único en QUIRO): «rp 0000 02» = «RP-0000-02». Se guarda como se escribió.
+  const normalizarRegistro = (texto) => limpiarTexto(texto).toUpperCase().replace(/[\s\-./]/gu, '');
+
+  // La forma del registro profesional (D-134), una sola regla para «Crear mi cuenta», «Mis datos» y «Aceptar la lista».
+  // maximo: maximoLetrasRegistro (REGLAS_PLAN); quien llama lo exige antes.
+  function validarRegistroProfesional(texto, maximo) {
+    const limpio = limpiarTexto(texto);
+    if (limpio === '') return 'Escriba su número de registro profesional.';
+    if (limpio.length > maximo) return `El registro profesional lleva hasta ${maximo} caracteres; tiene ${limpio.length}.`;
+    return null;
+  }
+
+  // Como se dicta en el país: «0XX XXX XXXX». Un celular viejo (sin la forma E.164) se ve tal cual (D-033-3).
+  function formatearCelular(texto) {
+    const valor = String(texto === undefined || texto === null ? '' : texto);
+    const encontrado = E164_ECUADOR.exec(valor);
+    if (!encontrado) return valor;
+    const nacional = `0${encontrado[1]}`;
+    return `${nacional.slice(0, 3)} ${nacional.slice(3, 6)} ${nacional.slice(6)}`;
   }
 
   function describirAlergias(paciente) {
@@ -710,13 +764,16 @@
     return alergias ? `Alérgico a: ${alergias}` : null;
   }
 
-  function describirCambiosDatosPaciente(antes, despues) {
+  // formatear (opcional, loop_043 tanda 2b): { campo: (valor) => cómo se lee }; el teléfono se guarda en E.164 y el historial lo
+  // dice como se lee («+593 99 123 4567»). Lo que no trae formatear, tal cual.
+  function describirCambiosDatosPaciente(antes, despues, formatear = {}) {
     return Object.keys(CAMPOS_DATOS_PACIENTE).flatMap((campo) => {
       const anterior = limpiarTexto((antes || {})[campo]);
       const nuevo = limpiarTexto((despues || {})[campo]);
       if (anterior === nuevo) return [];
       const rotulo = CAMPOS_DATOS_PACIENTE[campo];
-      return [nuevo ? `Datos del paciente: ${rotulo}, «${nuevo}»` : `Datos del paciente: ${rotulo}, se borró (decía «${anterior}»)`];
+      const decir = Object.hasOwn(formatear, campo) ? formatear[campo] : (valor) => valor;
+      return [nuevo ? `Datos del paciente: ${rotulo}, «${decir(nuevo)}»` : `Datos del paciente: ${rotulo}, se borró (decía «${decir(anterior)}»)`];
     });
   }
 
@@ -780,10 +837,13 @@
     return { anterior, nuevo, motivo, que };
   }
 
-  // Lo que dicen los diálogos de las fechas y de «qué pasó» (§4, filas 7c a 8c).
+  // Lo que dicen los diálogos de las fechas y de «qué pasó» (§4, filas 7c a 8c). loop_043 (§3): los dos identificadores son el
+  // nombre y la fecha de nacimiento; se lee directo (sin usar identidad_paciente.js, que usa este módulo).
   function describirPacienteParaConfirmar(paciente, ajustes) {
+    const nacio = leerFechaTexto(paciente.fechaNacimiento);
+    if (!nacio) throw new Error('El paciente no tiene una fecha de nacimiento legible');
     const { texto } = describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, ajustes);
-    return `${paciente.nombre} · cédula ${paciente.cedula} (inventada) · ${texto}`;
+    return `${paciente.nombre} · nació el ${E.formatearFecha(nacio)} · ${texto}`;
   }
 
   // Los textos alrededor de la cirugía en la llamada (M11): el paciente participa en verificar el sitio (OMS 2009).
@@ -815,7 +875,6 @@
     validarCedulaPersona,
     validarCampoPaciente,
     validarPaciente,
-    buscarRepetidoPorCedula,
     validarTipoLocal,
     validarAutorizacion,
     sugerirVenceExamenes,
@@ -865,8 +924,14 @@
     MAXIMO_LETRAS_TELEFONO,
     MAXIMO_LETRAS_ALERGIAS,
     CAMPOS_DATOS_PACIENTE,
-    validarTelefono,
-    validarDatosContacto,
+    validarCelularCuenta,
+    limpiarCelular,
+    normalizarCelular,
+    formatearCelular,
+    validarCorreo,
+    normalizarCorreo,
+    normalizarRegistro,
+    validarRegistroProfesional,
     describirAlergias,
     describirCambiosDatosPaciente,
     agruparPendientes,

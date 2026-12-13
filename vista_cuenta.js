@@ -1,18 +1,31 @@
 'use strict';
 // Página «Mi cuenta» (decisiones 1 y 2 de loop_018; catálogo C.8 y C.9; D-10, D-19, D-59, D-66): datos de la persona,
-// sesiones abiertas por tipo de equipo con «Cerrar» y aviso de equipo nuevo, sus listas, «Mis acciones» (lo que firmó)
-// y «Acerca de QUIRO» con el papel de la IA. También el selector de lista de la barra lateral (decisión 7).
-// La entrada real con teléfono no se simula: no hay contraseña (decisión 14).
+// «Entrada y seguridad» (sesiones y contraseña, vista_entrada_seguridad.js), «Mis acciones» (lo que firmó y lo que cambió en
+// su cuenta) y «Acerca de QUIRO» con el papel de la IA. Sus listas están en «Mis listas» (vista_mis_listas.js; loop_034,
+// D-120 (1): un solo lugar).
+// Entrada con correo y contraseña (D-133): la contraseña se guarda solo como huella (D-034-1). «Mis datos» (loop_034,
+// DISENO_CAMBIOS_DE_FLUJO.md §4.2 y §4.3): el nombre se cambia sin código; celular, correo y registro, con un código al
+// correo actual (y uno al nuevo si cambia el correo). Las reglas viven en cuenta.js; la escritura, en app.js.
+// loop_036, tanda 2e (DISENO_EQUIPO_QUIRO.md §2.4): el hospital que administra se nombra con los vigentes (ctx.obtenerHospitales).
+// loop_039, tanda 2f (DISENO_SOPORTE_QUIRO.md §8.1): «Sus pedidos a QUIRO» (vista_sus_pedidos.js), entre «Entrada y seguridad» y «Mi plan».
+// loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §1): «Mi plan» son dos enlaces, «Mi plan y facturas» (vista_mi_plan.js) y «Descargar mis datos».
 // Recibe el contexto de app.js al crearse (globalThis.QuiroVistaCuenta).
 
 (function iniciarVistaCuenta(raiz) {
   const ACCIONES_A_LA_VISTA = 15;
+  const TEXTO_DECLARO = 'Declaro que este registro profesional es mío';
+  const AVISO_SUS_DATOS = 'Al correo anterior le llega el aviso «Sus datos cambiaron; si no fue usted, avise».';
+  const DONDE_AUDITORIA = 'Su cuenta';
 
   function crear(ctx) {
-    const { D, Q, A, I, HOY, vista, $ } = ctx;
-    const { crearElemento, crearBotonAyuda, crearIcono, crearBotonIconoTexto, crearCampo, mostrarErrorCampo } = I;
-    // corrigiendo (loop_027): el formulario «Corregir mis datos» está abierto
-    const estado = { todasLasAcciones: false, corrigiendo: false };
+    const { D, Q, A, I, CU, R, $ } = ctx;
+    const { crearElemento, crearBotonAyuda, crearIcono, crearBotonIconoTexto, crearCampo, crearGrupoOpciones, mostrarErrorCampo } = I;
+    const REGLAS_CUENTA = ctx.reglasCuenta;
+    const limpiar = R.limpiarTexto;
+    // corrigiendo (loop_027): el formulario «Corregir mis datos» está abierto. borrador (loop_034): lo escrito en él, que
+    // sobrevive a los redibujos de los códigos. cambio: los códigos que pide lo escrito (§4.3) =
+    // { fila, pedidos: [propósito], para, codigos: { propósito: código }, repetidos: { campo: error } }.
+    const estado = { todasLasAcciones: false, corrigiendo: false, borrador: null, cambio: null };
 
     const crearAvisoInfo = (hijos, extra) => crearElemento('div', Object.assign({ clase: 'aviso-info' }, extra || {}),
       [crearIcono('info', 20), crearElemento('div', { clase: 'aviso-info-texto' }, hijos)]);
@@ -21,22 +34,68 @@
       ...hijos,
     ]);
     const crearDatos = (filas) => crearElemento('dl', { clase: 'datos' }, filas.flatMap(([dt, dd]) => [crearElemento('dt', { texto: dt }), crearElemento('dd', { texto: dd })]));
-    const obtenerSesiones = (cuentaId) => (Object.hasOwn(ctx.registroCompleto.sesiones, cuentaId) ? ctx.registroCompleto.sesiones[cuentaId] : []);
 
-    // ---------- Mis datos (C.9: cédula; registro profesional opcional; entrada ligada al teléfono) ----------
-    // loop_027 (§5.4): cada persona corrige su nombre y su teléfono; la cédula no se cambia (D-12).
+    // ---------- Mis datos (§4.2; C-10: el celular es un dato de contacto, no la entrada; D-134 (5): el registro se declara) ----------
+    const IDS_MIS_DATOS = Object.freeze({ nombre: 'mis-datos-nombre', telefono: 'mis-datos-telefono', correo: 'mis-datos-correo', registro: 'mis-datos-registro',
+      declaro: 'mis-datos-declaro' });
+    const PREFIJOS = Object.freeze({ cambioDatos: 'mis-datos-cambio', correoNuevo: 'mis-datos-correo-nuevo' });
+    const LEYENDAS = Object.freeze({ cambioDatos: 'Confirmar el cambio', correoNuevo: 'Confirmar el correo nuevo' });
+    const PROPOSITO_DE = Object.freeze(Object.fromEntries(Object.entries(PREFIJOS).map(([proposito, prefijo]) => [prefijo, proposito])));
+
+    function describirCorreo(cuenta) {
+      if (limpiar(cuenta.correo) === '') return 'sin correo: agréguelo con «Corregir mis datos»';
+      return `${cuenta.correo} · ${cuenta.correoConfirmado ? 'confirmado' : 'sin confirmar'}`;
+    }
+
+    // Un registro viejo sin la marca de declarado se muestra solo (§4.7)
+    function describirRegistro(cuenta) {
+      const registro = limpiar(cuenta.registroProfesional);
+      if (registro === '') return 'sin anotar';
+      return cuenta.registroDeclarado ? `${registro} · declarado como suyo` : registro;
+    }
+
+    const crearBorrador = (cuenta) => ({ nombre: cuenta.nombre, telefono: R.formatearCelular(cuenta.telefono), correo: cuenta.correo || '',
+      registro: cuenta.registroProfesional || '', declaro: false });
+    const esRegistroDistinto = (cuenta, registro) => CU.normalizarRegistro(registro) !== CU.normalizarRegistro(cuenta.registroProfesional);
+    const estaConfirmado = (proposito) => Boolean(estado.cambio && estado.cambio.codigos[proposito] && estado.cambio.codigos[proposito].confirmadoPara);
+
+    // A quién va cada código: al correo actual de la cuenta, o al nuevo que se escribió (§4.3)
+    const obtenerDestino = (proposito, cuenta) => (proposito === CU.PROPOSITOS.cambioDatos ? cuenta.correo : estado.borrador.correo);
+
+    // El grupo del correo nuevo aparece cuando el código al correo actual ya está confirmado y no hay repetidos (fila 4)
+    function crearGruposCodigo(cuenta) {
+      if (!estado.cambio) return [];
+      const visibles = estado.cambio.pedidos.filter((proposito, i) => i === 0
+        || (estaConfirmado(estado.cambio.pedidos[i - 1]) && Object.keys(estado.cambio.repetidos).length === 0));
+      return visibles.map((proposito) => {
+        const c = estado.cambio.codigos[proposito];
+        return I.crearGrupoCodigo({ prefijo: PREFIJOS[proposito], leyenda: LEYENDAS[proposito], cifras: REGLAS_CUENTA.cifrasCodigo,
+          estado: { enviado: c ? c.enviado : null, confirmado: Boolean(c && c.confirmadoPara) }, destinoVisible: CU.enmascararCorreo(obtenerDestino(proposito, cuenta)) });
+      });
+    }
+
     function crearFormMisDatos(cuenta) {
+      const b = estado.borrador;
       return crearElemento('form', { id: 'form-mis-datos', clase: 'formulario-ficha', novalidate: true, 'aria-label': 'Corregir mis datos' }, [
+        // §11.2: nombre 6 · celular 6 / correo 6 · registro 6 / casilla 12 / grupos de código
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          // loop_030 (§4.7, D-O9): el mismo reparto que «Corregir datos» de Equipo (paso 3b: 6 · 6, por el error del teléfono)
-          crearCampo({ id: 'mis-datos-nombre', etiqueta: 'Nombres y apellidos', valor: cuenta.nombre, ancho: 'largo' }),
-          crearCampo({ id: 'mis-datos-telefono', etiqueta: 'Teléfono', tipo: 'tel', valor: cuenta.telefono, atributos: { inputmode: 'tel', maxlength: ctx.R.MAXIMO_LETRAS_TELEFONO },
-            ancho: 'largo' }),
+          crearCampo({ id: 'mis-datos-nombre', etiqueta: 'Nombres y apellidos', valor: b.nombre, atributos: { autocomplete: 'name' }, ancho: 'largo' }),
+          // loop_033 (§5.5, P2): es el celular de la cuenta (D-131); se llena con el formato de pantalla (§4.6)
+          crearCampo({ id: 'mis-datos-telefono', etiqueta: 'Celular', tipo: 'tel', valor: b.telefono, pista: I.PISTA_CELULAR_CUENTA,
+            atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO, autocomplete: 'tel' }, ancho: 'largo' }),
+          crearCampo({ id: 'mis-datos-correo', etiqueta: 'Correo', tipo: 'email', valor: b.correo, pista: 'Ahí le llegan los códigos y los avisos de QUIRO.',
+            atributos: { autocomplete: 'email', spellcheck: 'false', autocapitalize: 'off' }, ancho: 'largo' }),
+          crearCampo({ id: 'mis-datos-registro', etiqueta: 'Registro profesional', valor: b.registro, pista: 'Su número de registro profesional, tal como lo tiene.',
+            atributos: { maxlength: REGLAS_CUENTA.maximoLetrasRegistro + 1 }, ancho: 'largo' }),
+          // D-134 (2): aparece al escribir un registro distinto del guardado, sin error (§4.3)
+          crearGrupoOpciones({ id: 'mis-datos-declaro', leyenda: 'Declaración', tipo: 'checkbox', ancho: 'completo', oculto: !esRegistroDistinto(cuenta, b.registro),
+            opciones: [{ valor: 'si', texto: TEXTO_DECLARO, marcada: b.declaro }] }),
         ]),
         ctx.equipo.crearNotaCedula(cuenta.cedula, true),
+        ...crearGruposCodigo(cuenta),
         crearElemento('div', { clase: 'acciones-form' }, [
           crearElemento('button', { type: 'button', clase: 'boton boton--secundario', id: 'cancelar-mis-datos', texto: 'Cancelar' }),
-          crearBotonIconoTexto({ icono: 'save', texto: 'Guardar mis datos', clase: 'boton--principal', atributos: { type: 'submit' } }),
+          crearBotonIconoTexto({ icono: 'save', texto: estado.cambio ? 'Confirmar y guardar' : 'Guardar mis datos', clase: 'boton--principal', atributos: { type: 'submit' } }),
         ]),
       ]);
     }
@@ -46,67 +105,19 @@
         estado.corrigiendo ? crearFormMisDatos(cuenta) : crearDatos([
           ['Nombre', cuenta.nombre],
           ['Cédula (inventada)', cuenta.cedula],
-          ['Registro profesional', `${cuenta.registroProfesional || 'sin anotar (es opcional)'}${cuenta.registroPorValidar ? ' · por validar por QUIRO' : ''}`],
-          ['Teléfono de la entrada', `${cuenta.telefono} (inventado)${cuenta.telefonoConfirmado ? ' · confirmado' : ' · sin confirmar'}`],
+          ['Celular', `${R.formatearCelular(cuenta.telefono)} (inventado)`],
+          ['Correo', describirCorreo(cuenta)],
+          ['Registro profesional', describirRegistro(cuenta)],
         ]),
         estado.corrigiendo ? null : crearElemento('div', {}, [crearBotonIconoTexto({ icono: 'pencil', texto: 'Corregir mis datos', atributos: { id: 'cuenta-corregir-datos' } })]),
-        crearAvisoInfo([crearElemento('strong', { texto: 'En la maqueta no hay contraseña ni entrada real.' }),
-          ' En QUIRO la entrada va ligada a su teléfono, y cada persona entra con su propia cuenta: así cada anotación queda firmada por quien la hizo.']),
+        crearAvisoInfo([crearElemento('strong', { texto: 'En la maqueta no hay entrada real.' }),
+          ' No se envía ningún correo y la contraseña se guarda solo como huella en este navegador. En QUIRO cada persona entra con su propia cuenta y su contraseña: así cada anotación queda firmada por quien la hizo.']),
       ], { tema: 'cuenta', nombre: 'mi cuenta' });
     }
 
-    // ---------- Sesiones (C.8: una por tipo de equipo; aviso de equipo nuevo; sin bloqueo automático) ----------
-    function crearSesiones(cuentaId) {
-      const sesiones = obtenerSesiones(cuentaId);
-      const nueva = sesiones.find((s) => s.equipoNuevo && !s.reconocida);
-      // Informa, no vence: aviso informativo, nunca el ámbar de «Caduca pronto» (decisión 13 de loop_015).
-      const aviso = nueva ? crearAvisoInfo([
-        crearElemento('strong', { texto: `Se entró a su cuenta desde un equipo nuevo: ${Q.TIPOS_EQUIPO[nueva.tipo].toLowerCase()}, el ${ctx.describirMomento(nueva.desde)}.` }),
-        ' Si no fue usted, cierre esa sesión.',
-        crearElemento('span', { clase: 'acciones-aviso' }, [
-          crearBotonIconoTexto({ icono: 'check', texto: 'Sí, fui yo', atributos: { 'data-sesion-reconocer': nueva.tipo } }),
-          crearBotonIconoTexto({ icono: 'log-out', texto: 'Cerrar esa sesión', atributos: { 'data-sesion-cerrar': nueva.tipo } }),
-        ]),
-      ], { role: 'status' }) : null;
-      const filas = sesiones.map((s) => crearElemento('li', { clase: 'material' }, [
-        crearElemento('span', { clase: 'material-nombre', texto: Q.TIPOS_EQUIPO[s.tipo] }),
-        crearElemento('span', { clase: 'material-dato', texto: `Abierta desde el ${ctx.describirMomento(s.desde)}` }),
-        crearElemento('span', { clase: 'material-dato', texto: s.actual ? 'Este equipo' : (s.equipoNuevo && !s.reconocida ? 'Equipo nuevo' : 'Otro equipo') }),
-        s.actual ? null : crearElemento('span', { clase: 'material-acciones' }, [
-          crearBotonIconoTexto({ icono: 'log-out', texto: 'Cerrar', clase: 'boton--fila', textoOculto: ` ${Q.nombrarSesion(s.tipo)}`, atributos: { 'data-sesion-cerrar': s.tipo } }),
-        ]),
-      ]));
-      return crearSeccion('cuenta-sesiones-titulo', 'Sesiones abiertas', [
-        aviso,
-        filas.length ? crearElemento('ul', { clase: 'materiales' }, filas) : crearElemento('p', { clase: 'texto-bloque', texto: 'No hay sesiones abiertas.' }),
-        crearElemento('p', { clase: 'nota', texto: 'Una sesión por tipo de equipo: computador, tablet o teléfono. QUIRO no bloquea la cuenta por sí solo; usted ve sus sesiones y las cierra.' }),
-      ]);
-    }
-
-    // ---------- Mis listas (decisión 7) ----------
-    function crearMisListas(cuentaId) {
-      const filas = ctx.listarDefiniciones().map((l) => {
-        const lista = ctx.registroCompleto.listas[l.id];
-        const miembro = lista.equipo.filter((m) => m.cuentaId === cuentaId).at(-1);
-        if (!miembro) return null;
-        const abierta = l.id === ctx.registroCompleto.listaActiva;
-        const desc = Q.describirMiembro(miembro, HOY, ctx.AJ);
-        return crearElemento('li', { clase: 'material' }, [
-          crearElemento('span', { clase: 'material-nombre', texto: l.nombre }),
-          crearElemento('span', { clase: 'material-dato', texto: D.HOSPITALES[l.hospitalId].nombre }),
-          crearElemento('span', { clase: 'material-dato', texto: `${Q.PAPELES[miembro.papel]}${miembro.titular ? ' titular' : ''} · desde el ${ctx.describirFecha(miembro.desde)} · ${desc.texto}` }),
-          // loop_031 (§4.5): la cobertura de cada lista, en corto
-          crearElemento('span', { clase: 'material-dato', texto: ctx.describirCoberturaLista(l.id, cuentaId).corto }),
-          crearElemento('span', { clase: 'material-acciones' }, [abierta
-            ? crearElemento('span', { clase: 'nota nota--info', texto: 'Es la lista abierta.' })
-            : crearBotonIconoTexto({ icono: 'folder-open', texto: 'Abrir', clase: 'boton--fila', textoOculto: `: ${l.nombre}`, atributos: { 'data-abrir-lista': l.id } })]),
-        ]);
-      }).filter(Boolean);
-      return crearSeccion('cuenta-listas-titulo', 'Mis listas', [crearElemento('ul', { clase: 'materiales' }, filas)], { tema: 'cambiarLista', nombre: 'sus listas' });
-    }
-
     // ---------- Mis acciones (C.8: lo que cada uno anota queda firmado y visible) ----------
-    function armarEntradas() {
+    // loop_034 (§4.4; D-108 (4)): más la auditoría de su propia cuenta, que solo ve su dueño
+    function armarEntradas(cuentaId) {
       const entradas = [];
       ctx.listarDefiniciones().forEach((l) => {
         const lista = ctx.registroCompleto.listas[l.id];
@@ -120,12 +131,14 @@
           : `${c.tipo === 'restablecimiento' ? 'Restableció' : 'Cambió'} el ajuste ${c.ajusteId} (${definicion.titulo}): ahora ${A.formatearValor(definicion, c.valorNuevo)}`;
         entradas.push({ que, papel: c.papel, nombre: c.nombre, cuando: c.cuando, donde: `Ajustes · ${c.nivelNombre}` });
       });
+      (ctx.registroCompleto.auditoriaCuentas || []).filter((e) => e.cuentaId === cuentaId)
+        .forEach((e) => entradas.push({ que: e.que, papel: e.papel, nombre: e.nombre, cuando: e.cuando, donde: DONDE_AUDITORIA }));
       return entradas;
     }
 
     // Paso 3b (H3-1): con todos los nombres de la cuenta, para que corregir el nombre no esconda lo ya firmado.
-    function crearMisAcciones(cuenta) {
-      const acciones = Q.listarAccionesDe(Q.listarNombresDeCuenta(cuenta), armarEntradas());
+    function crearMisAcciones(cuenta, cuentaId) {
+      const acciones = Q.listarAccionesDe(Q.listarNombresDeCuenta(cuenta), armarEntradas(cuentaId));
       const visibles = estado.todasLasAcciones ? acciones : acciones.slice(0, ACCIONES_A_LA_VISTA);
       return crearSeccion('cuenta-acciones-titulo', `Mis acciones (${acciones.length})`, [
         crearElemento('p', { clase: 'nota', texto: 'Todo lo que usted firmó, en todas sus listas, como en el historial de cada paciente. Nada se borra; lo más reciente, arriba.' }),
@@ -149,6 +162,16 @@
       ]);
     }
 
+    const crearNotaAdministrador = (persona) => crearElemento('p', { clase: 'texto-bloque', id: 'cuenta-nota-administrador',
+      texto: `Usted administra ${ctx.obtenerHospitales()[persona.administraHospitalId].nombre}: el hospital paga sus listas.` });
+
+    // loop_041, tanda 2b (DISENO_ACCESO_Y_PLAN.md §1, M4): «Mi plan» pasa a dos enlaces; el plan, el precio y las facturas viven en «Mi plan y facturas»
+    // (vista_mi_plan.js), también para quien no paga (lo lee ahí)
+    const crearSeccionMiPlan = () => crearSeccion('cuenta-plan-titulo', 'Mi plan', [crearElemento('ul', { clase: 'enlaces-plan', id: 'cuenta-plan' }, [
+      crearElemento('li', {}, [crearElemento('a', { clase: 'enlace-texto', href: '#plan', id: 'cuenta-ir-plan', texto: 'Mi plan y facturas' })]),
+      crearElemento('li', {}, [crearElemento('a', { clase: 'enlace-texto', href: '#descargar', id: 'cuenta-ir-descargar', texto: 'Descargar mis datos' })]),
+    ])], { tema: 'miPlan', nombre: 'mi plan' }); // loop_041, paso 3b (R-3): su ayuda vuelve a abrirse desde aquí
+
     function pintar() {
       const persona = ctx.obtenerPersona();
       const cuenta = ctx.obtenerCuentas()[persona.cuentaId];
@@ -157,137 +180,223 @@
         crearElemento('h1', { id: 'titulo-cuenta', tabindex: '-1' }, ['Mi cuenta', crearBotonAyuda('cuenta', 'mi cuenta')]),
         crearElemento('p', { clase: 'nota-pagina', texto: `${persona.nombre} · ${persona.papelVisible}. Cada persona con su propia cuenta.` }),
       ])]));
-      $('cuenta-cuerpo').replaceChildren(
+      if (estado.corrigiendo && !estado.borrador) estado.borrador = crearBorrador(cuenta);
+      // loop_033 (defecto 21): una sección que no aplica es null; null no es un nodo y el DOM lo escribiría como texto: se filtra aquí.
+      $('cuenta-cuerpo').replaceChildren(...[
         crearMisDatos(cuenta),
-        ctx.plan.crearSeccionPlan(persona), // loop_031 (§4.6): solo para quien es titular de una lista sin contrato
-        crearSesiones(persona.cuentaId),
-        crearMisListas(persona.cuentaId),
-        crearMisAcciones(cuenta),
+        ctx.seguridad.crearSeccion(persona.cuentaId), // loop_034 (§3.8): entre «Mis datos» y «Mi plan»
+        ctx.susPedidos.crearSeccion(persona.cuentaId), // loop_039, tanda 2f (DISENO_SOPORTE_QUIRO.md §8.1): después de «Entrada y seguridad»
+        // loop_035 (§2.4): quien administra el hospital no paga nada (lo paga el hospital): en su lugar, una nota. loop_041, tanda 2b: los demás, los enlaces
+        persona.esAdministrador ? crearNotaAdministrador(persona) : crearSeccionMiPlan(),
+        crearMisAcciones(cuenta, persona.cuentaId),
         crearAcercaDe(),
-      );
+      ].filter(Boolean));
       $('cuenta-cuerpo').scrollTop = desplazamiento;
+      if (estado.corrigiendo) {
+        avisarCelularViejo();
+        // Solo los repetidos que haya: los demás campos conservan lo que ya muestran (el aviso del celular viejo)
+        if (estado.cambio) Object.entries(estado.cambio.repetidos).forEach(([clave, error]) => mostrarErrorCampo(IDS_MIS_DATOS[clave], error));
+      }
     }
 
-    // ---------- Sesiones: cerrar y reconocer ----------
-    function cambiarSesiones(tipo, cambiar, aviso) {
-      const cuentaId = ctx.obtenerPersona().cuentaId;
-      ctx.registroCompleto.sesiones[cuentaId] = cambiar(obtenerSesiones(cuentaId));
-      ctx.guardarRegistro();
-      pintar();
-      $('cuenta-sesiones-titulo').focus();
-      ctx.mostrarAvisoBreve(aviso);
+    // loop_033 (D-033-3, §5.6): un celular guardado que no cumple la regla nueva se ve con su aviso al abrir el formulario.
+    function avisarCelularViejo() {
+      const casilla = $(IDS_MIS_DATOS.telefono);
+      const error = casilla ? R.validarCelularCuenta(casilla.value) : null;
+      if (error) mostrarErrorCampo(IDS_MIS_DATOS.telefono, error);
     }
 
-    // ---------- Selector de lista de la barra lateral (decisión 7): un botón que despliega las listas ----------
-    function pintarSelectorLista() {
-      const activa = ctx.registroCompleto.listaActiva;
-      $('selector-lista-opciones').replaceChildren(...ctx.listarDefiniciones().map((l) => crearElemento('li', {}, [
-        crearElemento('button', { type: 'button', clase: 'selector-lista-opcion', 'data-abrir-lista': l.id, 'aria-current': l.id === activa ? 'true' : null }, [
-          crearElemento('span', { clase: 'selector-lista-nombre', texto: l.nombre }),
-          crearElemento('span', { clase: 'selector-lista-hospital', texto: `${D.HOSPITALES[l.hospitalId].nombre}${l.id === activa ? ' · abierta' : ''}` }),
-          // loop_031 (§4.5): la cobertura de la lista, en corto
-          crearElemento('span', { clase: 'selector-lista-cobertura', texto: ctx.describirCoberturaLista(l.id).corto }),
-        ]),
-      ])));
+    // ---------- loop_033 (D-126, F5): validador sin efectos de «Corregir mis datos» (forma y fila 6; sin repetidos: A4) ----------
+    function leerMisDatos() {
+      const declaro = $(IDS_MIS_DATOS.declaro);
+      return { nombre: $(IDS_MIS_DATOS.nombre).value, telefono: $(IDS_MIS_DATOS.telefono).value, correo: $(IDS_MIS_DATOS.correo).value,
+        registro: $(IDS_MIS_DATOS.registro).value, declaro: Boolean(declaro && declaro.querySelector('input:checked')) };
     }
+    const cuentaPropia = () => ctx.obtenerPersona().cuentaId;
+    const VALIDADORES = Object.freeze({
+      'form-mis-datos': () => ({ ids: IDS_MIS_DATOS, errores: CU.validarCambiosCuenta(ctx.obtenerCuentas(), cuentaPropia(), leerMisDatos(), REGLAS_CUENTA) }),
+    });
 
-    function cerrarSelectorLista(devolverFoco) {
-      const boton = $('boton-selector-lista');
-      if (boton.getAttribute('aria-expanded') !== 'true') return false;
-      boton.setAttribute('aria-expanded', 'false');
-      $('selector-lista-opciones').hidden = true;
-      if (devolverFoco) boton.focus();
+    // Muestra los errores de los campos de «Mis datos» (los que no tienen, los borra); enfoca el primero si se pide
+    function mostrarErrores(errores, enfocar = true) {
+      Object.entries(IDS_MIS_DATOS).forEach(([clave, id]) => mostrarErrorCampo(id, errores[clave] || null));
+      const primero = Object.keys(IDS_MIS_DATOS).find((clave) => errores[clave]);
+      if (!primero) return false;
+      const control = $(IDS_MIS_DATOS[primero]);
+      const destino = control && control.tagName && control.tagName.toLowerCase() === 'fieldset' ? control.querySelector('input') : control;
+      if (enfocar && destino) destino.focus();
       return true;
     }
 
-    function conectarSelectorLista() {
-      $('boton-selector-lista').addEventListener('click', () => {
-        if (cerrarSelectorLista(false)) return;
-        pintarSelectorLista();
-        $('boton-selector-lista').setAttribute('aria-expanded', 'true');
-        $('selector-lista-opciones').hidden = false;
-        const primera = $('selector-lista-opciones').querySelector('[aria-current="true"]') || $('selector-lista-opciones').querySelector('button');
-        primera.focus();
-      });
+    // ---------- «Mis datos»: guardar, pedir y confirmar los códigos (§4.3, matriz cerrada) ----------
+
+    function cerrarFormulario() {
+      Object.assign(estado, { corrigiendo: false, borrador: null, cambio: null });
+    }
+
+    // Lo escrito pide otros códigos (o los pide por primera vez): se empieza de nuevo y, si ya había, se dice
+    function pedirCodigos(decision, datos) {
+      const habia = Boolean(estado.cambio);
+      estado.cambio = { fila: decision.fila, pedidos: decision.codigos, para: CU.crearParaCambio(datos), codigos: {}, repetidos: {} };
+      pintar();
+      const primero = PREFIJOS[decision.codigos[0]];
+      if (habia) $(`${primero}-confirmado`).textContent = 'Cambió sus datos: pida otro código.';
+      $(`${primero}-confirmar`).querySelector('[data-enviar-codigo]').focus();
+    }
+
+    // ¿Sigue valiendo lo pedido? Si lo escrito cambió, los códigos ya no sirven (§4.3: «Cambió sus datos: pida otro código.»)
+    function revisarPedido(cuenta, datos) {
+      const decision = CU.decidirCodigosCambio(cuenta, datos);
+      if (estado.cambio && estado.cambio.fila === decision.fila && CU.esMismoPara(estado.cambio.para, CU.crearParaCambio(datos))) return true;
+      if (decision.codigos.length > 0) pedirCodigos(decision, datos);
+      return false;
+    }
+
+    function guardarMisDatos() {
+      const cuentaId = cuentaPropia();
+      const cuentas = ctx.obtenerCuentas();
+      const datos = leerMisDatos();
+      estado.borrador = datos;
+      if (mostrarErrores(CU.validarCambiosCuenta(cuentas, cuentaId, datos, REGLAS_CUENTA))) return;
+      const decision = CU.decidirCodigosCambio(cuentas[cuentaId], datos);
+      if (decision.fila === 1) {
+        terminar('No había cambios en sus datos.', false);
+        return;
+      }
+      if (decision.codigos.length === 0) {
+        aplicar(cuentaId, datos);
+        return;
+      }
+      if (!revisarPedido(cuentas[cuentaId], datos)) return;
+      const falta = estado.cambio.pedidos.find((proposito) => !estaConfirmado(proposito));
+      if (falta) {
+        pedirConfirmacion(PREFIJOS[falta]);
+        return;
+      }
+      // A4: los repetidos se miran recién con el código al correo actual confirmado
+      if (mostrarErrores(CU.validarCambiosCuenta(cuentas, cuentaId, datos, REGLAS_CUENTA, { repetidos: true }))) return;
+      aplicar(cuentaId, datos);
+    }
+
+    // Falta confirmar un código: si ya se envió, se confirma lo escrito (como Enter en su casilla); si no, se pide enviarlo
+    function pedirConfirmacion(prefijo) {
+      if ($(`${prefijo}-codigo`)) {
+        confirmarCodigo(prefijo);
+        return;
+      }
+      $(`${prefijo}-confirmar`).querySelector('[data-enviar-codigo]').focus();
+    }
+
+    function enviarCodigo(prefijo) {
+      const cuenta = ctx.obtenerCuentas()[cuentaPropia()];
+      const datos = leerMisDatos();
+      estado.borrador = datos;
+      if (!revisarPedido(cuenta, datos)) return;
+      const proposito = PROPOSITO_DE[prefijo];
+      estado.cambio.codigos[proposito] = CU.emitirCodigo({ proposito, destino: obtenerDestino(proposito, cuenta), para: estado.cambio.para }, ctx.azar, new Date(), REGLAS_CUENTA);
+      pintar();
+      $(`${prefijo}-codigo`).focus();
+    }
+
+    function confirmarCodigo(prefijo) {
+      const cuentaId = cuentaPropia();
+      const cuentas = ctx.obtenerCuentas();
+      const datos = leerMisDatos();
+      estado.borrador = datos;
+      if (!revisarPedido(cuentas[cuentaId], datos)) return;
+      const proposito = PROPOSITO_DE[prefijo];
+      const r = CU.validarCodigo($(`${prefijo}-codigo`).value, estado.cambio.codigos[proposito], obtenerDestino(proposito, cuentas[cuentaId]), new Date(), REGLAS_CUENTA);
+      estado.cambio.codigos[proposito] = r.codigo;
+      mostrarErrorCampo(`${prefijo}-codigo`, r.error);
+      if (r.error) {
+        $(`${prefijo}-codigo`).focus();
+        return;
+      }
+      if (proposito === CU.PROPOSITOS.cambioDatos) estado.cambio.repetidos = CU.validarCambiosCuenta(cuentas, cuentaId, datos, REGLAS_CUENTA, { repetidos: true });
+      pintar();
+      $(`${prefijo}-confirmado`).setAttribute('tabindex', '-1');
+      $(`${prefijo}-confirmado`).focus();
+    }
+
+    // Lo ya firmado no se reescribe: «Mis acciones» lista lo firmado con el nombre actual (R-4). Q4-3 y A7: el equipo ve
+    // «nombre» y «celular» sin números; correo y registro van solo a la auditoría de la cuenta.
+    function aplicar(cuentaId, datos) {
+      const cuentas = ctx.obtenerCuentas();
+      const codigos = estado.cambio ? estado.cambio.codigos : {};
+      const r = CU.aplicarCambiosCuenta(ctx.registroCompleto.cuentas, cuentas, cuentaId, datos, codigos, new Date(), REGLAS_CUENTA);
+      ctx.guardarCuentas(r.registradas);
+      ctx.anotarAuditoriaCuenta(r.auditoria);
+      const despues = ctx.obtenerCuentas()[cuentaId];
+      const cambiosEquipo = Q.describirCambiosCuenta(cuentas[cuentaId], despues);
+      if (cambiosEquipo) ctx.anotarCambioDeCuenta(cuentaId, `${despues.nombre} corrigió sus datos: ${cambiosEquipo}`);
+      ctx.guardarRegistro();
+      terminar(`Quedaron sus datos.${r.avisoAlCorreoAnterior ? ` ${AVISO_SUS_DATOS}` : ''}`, true);
+    }
+
+    function terminar(aviso, repintarTodo) {
+      cerrarFormulario();
+      if (repintarTodo) ctx.repintarTodo();
+      else pintar();
+      $('cuenta-corregir-datos').focus();
+      ctx.mostrarAvisoBreve(aviso);
+    }
+
+    // D-134 (2): «Declaro…» aparece al escribir un registro distinto del guardado (sin error: la marca de D-126 no se toca)
+    function mostrarDeclaro(evento) {
+      if (!evento.target || evento.target.id !== IDS_MIS_DATOS.registro || !$(IDS_MIS_DATOS.declaro)) return;
+      $(IDS_MIS_DATOS.declaro).hidden = !esRegistroDistinto(ctx.obtenerCuentas()[cuentaPropia()], evento.target.value);
     }
 
     function conectarEventos() {
-      document.addEventListener('click', (evento) => {
-        const abrirLista = evento.target.closest('[data-abrir-lista]');
-        if (abrirLista) {
-          const id = abrirLista.dataset.abrirLista;
-          const desdeSelector = Boolean(abrirLista.closest('#selector-lista-opciones'));
-          cerrarSelectorLista(false);
-          if (id === ctx.registroCompleto.listaActiva) {
-            if (desdeSelector) $('boton-selector-lista').focus();
-            return;
-          }
-          ctx.cambiarDeLista(id, desdeSelector ? $('boton-selector-lista') : abrirLista);
-          if (!$('confirmar').hidden) return; // pidió confirmar (paciente a medio anotar): el foco está en el diálogo
-          if (desdeSelector) $('boton-selector-lista').focus();
-          else if (vista.pantalla === 'cuenta') $('cuenta-listas-titulo').focus();
-        }
-      });
       $('pantalla-cuenta').addEventListener('click', (evento) => {
         const boton = evento.target.closest('button');
         if (!boton) return;
-        if (boton.dataset.sesionCerrar) {
-          const tipo = boton.dataset.sesionCerrar;
-          cambiarSesiones(tipo, (sesiones) => Q.cerrarSesion(sesiones, tipo), `Se cerró ${Q.nombrarSesion(tipo)}.`);
-        } else if (boton.dataset.sesionReconocer) {
-          const tipo = boton.dataset.sesionReconocer;
-          cambiarSesiones(tipo, (sesiones) => sesiones.map((s) => (s.tipo === tipo ? Object.assign({}, s, { reconocida: true }) : s)), 'Quedó anotado que esa entrada fue suya.');
-        } else if (boton.id === 'cuenta-mostrar-acciones') {
+        // Los códigos de «Mis datos» (los de «Entrada y seguridad» los atiende su vista)
+        if (boton.dataset.enviarCodigo && Object.hasOwn(PROPOSITO_DE, boton.dataset.enviarCodigo)) enviarCodigo(boton.dataset.enviarCodigo);
+        else if (boton.dataset.confirmarCodigo && Object.hasOwn(PROPOSITO_DE, boton.dataset.confirmarCodigo)) confirmarCodigo(boton.dataset.confirmarCodigo);
+        else if (boton.id === 'cuenta-mostrar-acciones') {
           estado.todasLasAcciones = !estado.todasLasAcciones;
           pintar();
           $('cuenta-mostrar-acciones').focus();
         } else if (boton.id === 'cuenta-corregir-datos') {
           estado.corrigiendo = true;
           pintar();
-          $('mis-datos-nombre').focus();
+          $(IDS_MIS_DATOS.nombre).focus();
         } else if (boton.id === 'cancelar-mis-datos') {
-          estado.corrigiendo = false;
+          cerrarFormulario();
           pintar();
           $('cuenta-corregir-datos').focus();
         }
       });
       $('pantalla-cuenta').addEventListener('submit', (evento) => {
+        if (evento.target.id !== 'form-mis-datos') return;
         evento.preventDefault();
-        if (evento.target.id === 'form-mis-datos') guardarMisDatos();
+        guardarMisDatos();
       });
+      // Enter en la casilla de un código confirma ese código (no envía el formulario: medido en Chrome en loop_031, Q4-1)
+      $('pantalla-cuenta').addEventListener('keydown', (evento) => {
+        const id = evento.target ? evento.target.id || '' : '';
+        const prefijo = id.replace(/-codigo$/, '');
+        if (evento.key !== 'Enter' || prefijo === id || !Object.hasOwn(PROPOSITO_DE, prefijo)) return;
+        evento.preventDefault();
+        confirmarCodigo(prefijo);
+      });
+      // loop_033 (D-126): un error ya mostrado se borra en cuanto el campo vale
+      const atenderCorreccion = (evento) => I.atenderCorreccion(evento, VALIDADORES);
+      $('pantalla-cuenta').addEventListener('input', (evento) => {
+        mostrarDeclaro(evento);
+        atenderCorreccion(evento);
+      });
+      $('pantalla-cuenta').addEventListener('change', atenderCorreccion);
     }
 
-    // Lo ya firmado no se reescribe: «Mis acciones» lista lo firmado con el nombre actual (R-4).
-    function guardarMisDatos() {
-      const cuentaId = ctx.obtenerPersona().cuentaId;
-      const cuentas = ctx.obtenerCuentas();
-      const datos = { nombre: $('mis-datos-nombre').value, telefono: $('mis-datos-telefono').value };
-      const errores = Q.validarDatosCuenta(datos);
-      const ids = { nombre: 'mis-datos-nombre', telefono: 'mis-datos-telefono' };
-      Object.entries(ids).forEach(([clave, id]) => mostrarErrorCampo(id, errores[clave] || null));
-      const primero = Object.keys(ids).find((clave) => errores[clave]);
-      if (primero) {
-        $(ids[primero]).focus();
-        return;
-      }
-      const registradas = Q.corregirCuenta(ctx.registroCompleto.cuentas, cuentas, cuentaId, datos);
-      const cambios = Q.describirCambiosCuenta(cuentas[cuentaId], registradas[cuentaId]);
-      estado.corrigiendo = false;
-      if (cambios) {
-        ctx.guardarCuentas(registradas);
-        ctx.anotarCambioDeCuenta(cuentaId, `${registradas[cuentaId].nombre} corrigió sus datos: ${cambios}`);
-        ctx.guardarRegistro();
-        ctx.repintarTodo();
-      } else {
-        pintar();
-      }
-      $('cuenta-corregir-datos').focus();
-      ctx.mostrarAvisoBreve(cambios ? 'Quedaron sus datos.' : 'No había cambios en sus datos.');
-    }
+    const reiniciar = () => {
+      cerrarFormulario();
+      ctx.seguridad.reiniciar();
+      ctx.susPedidos.reiniciar(); // loop_039, tanda 2f (§8.2): lo escrito en «Pedir algo sobre sus datos personales» es de quien lo escribía
+    };
 
-    const reiniciar = () => { estado.corrigiendo = false; };
-
-    return Object.freeze({ pintar, pintarSelectorLista, cerrarSelectorLista, conectarSelectorLista, conectarEventos, reiniciar });
+    return Object.freeze({ pintar, conectarEventos, reiniciar, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaCuenta = Object.freeze({ crear });

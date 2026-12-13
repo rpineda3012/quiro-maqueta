@@ -8,10 +8,11 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SELECTOR_ENFOCABLES = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
-  // opciones: { R (reglas.js), obtenerAyudaAbierta: () => tema | null, zonaAvisos: nodo, duracionAvisoMs }
+  // opciones: { R (reglas.js), obtenerAyudaAbierta: () => tema | null, zonaAvisos: nodo, duracionAvisoMs, umbralOpcionesBotones }
   function crear(opciones) {
-    // C (buscador_cie.js) es opcional: solo lo necesita el combobox.
-    const { R, C, obtenerAyudaAbierta, zonaAvisos, duracionAvisoMs } = opciones;
+    // C (buscador_cie.js) es opcional: solo lo necesita el combobox. umbralOpcionesBotones (D.UMBRAL_OPCIONES_BOTONES) solo
+    // lo necesita crearEleccion.
+    const { R, C, obtenerAyudaAbierta, zonaAvisos, duracionAvisoMs, umbralOpcionesBotones } = opciones;
     if (!R || typeof obtenerAyudaAbierta !== 'function' || !zonaAvisos || typeof duracionAvisoMs !== 'number') {
       throw new Error('La interfaz necesita las reglas, la ayuda abierta, la zona de avisos y la duración del aviso');
     }
@@ -209,42 +210,72 @@
       return campo;
     }
 
-    // loop_027 (§4.2 y §4.3): teléfonos y alergia con los mismos rótulos, pistas y topes en «Anotar paciente» y en
-    // «Modificar datos» de la ficha (una sola fuente). Los tres son opcionales: en blanco = no tiene.
-    const PISTAS_CONTACTO = Object.freeze({
-      telefono: 'Con números; puede llevar espacios o guiones.',
-      telefonoFamiliar: 'De quien conteste si el paciente no puede.',
-      alergias: 'A qué es alérgico (medicamentos, látex, alimentos…). Si no tiene, déjelo en blanco.',
-    });
+    // loop_027 (§4.2 y §4.3): la alergia con el mismo rótulo, pista y tope en «Anotar paciente» y en «Modificar datos» de la
+    // ficha (una sola fuente). Opcional: en blanco = no tiene.
+    const PISTA_ALERGIAS = 'A qué es alérgico (medicamentos, látex, alimentos…). Si no tiene, déjelo en blanco.';
 
-    // ids: { telefono, telefonoFamiliar } → id de cada campo; valores: lo escrito hasta ahora. Los dos comparten renglón
-    // a medias, también en la rejilla compacta (§4.1 y §4.2: Anotar y la ficha).
-    function crearCamposTelefonos(ids, valores) {
-      return ['telefono', 'telefonoFamiliar'].map((dato) => crearCampo({
-        id: ids[dato], etiqueta: R.CAMPOS_DATOS_PACIENTE[dato], tipo: 'tel', valor: valores[dato], opcional: true, pista: PISTAS_CONTACTO[dato],
-        atributos: { inputmode: 'tel', maxlength: R.MAXIMO_LETRAS_TELEFONO, 'data-dato': dato }, ancho: 'largo', enCompacto: 'mitad',
-      }));
+    // loop_033 (§5.5; D-131): la pista del celular de una CUENTA (alta, aceptar, «Mi cuenta», «Equipo»). Sin número de
+    // ejemplo: un número de ejemplo podría ser de alguien.
+    const PISTA_CELULAR_CUENTA = '10 números, empieza con 09.';
+
+    // ---------- loop_043, tanda 2b (DISENO_IDENTIDAD_PACIENTE.md §7.1; UIT-T E.164): el teléfono con el código del país ----------
+    // Un grupo (fieldset con su leyenda) con dos controles lado a lado: «Código del país» (lista; un código por opción) y «Número».
+    // Cada control es un [data-campo] con su zona de error (id-codigo-error, id-error), así el resumen, el foco y la revisión al
+    // corregir (D-126) siguen el contrato de todo campo. La pista, común, va debajo de los dos (Regla de formularios) y se une al
+    // número y al grupo. Opcional siempre (vacío = no tiene). La caja reparte el ancho en dos mitades con el canal de la rejilla:
+    // en una celda de columnas pares los bordes caen sobre las líneas de la rejilla (Ocupación del espacio, regla 1).
+    // opciones: { id, leyenda, codigos: [{ valor, texto }], codigo, numero, datos: { codigo, numero } (data-dato de cada control),
+    //   ancho, enCompacto }
+    const PISTA_TELEFONO = 'Elija el código del país y escriba el número como lo dicta el paciente.';
+    const ROTULOS_TELEFONO = Object.freeze({ codigo: 'Código del país', numero: 'Número' });
+
+    function crearCampoTelefono(opcionesCampo) {
+      const { id, leyenda, codigos, codigo, numero, datos, ancho, enCompacto } = opcionesCampo || {};
+      if (!id || !leyenda || !Array.isArray(codigos) || !datos || !datos.codigo || !datos.numero) {
+        throw new Error('El campo de teléfono necesita su id, su leyenda, los códigos del país y el dato de cada control');
+      }
+      const idCodigo = `${id}-codigo`;
+      const idPista = `${id}-pista`;
+      const lista = crearElemento('select', { id: idCodigo, name: idCodigo, 'data-dato': datos.codigo },
+        codigos.map((c) => crearElemento('option', { value: c.valor, texto: c.texto })));
+      lista.value = codigo || '';
+      const casilla = crearElemento('input', { id, name: id, type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: R.MAXIMO_LETRAS_TELEFONO,
+        'data-dato': datos.numero, 'aria-describedby': idPista });
+      casilla.value = numero || '';
+      const parte = (idControl, rotulo, control) => crearElemento('div', { clase: 'campo-telefono-parte', 'data-campo': idControl }, [
+        crearElemento('div', { clase: 'campo-rotulo' }, [crearElemento('label', { for: idControl, texto: rotulo })]),
+        control,
+      ]);
+      return crearElemento('fieldset', { clase: armarClasesTamano({ clase: 'campo-form campo-telefono', ancho, enCompacto }), 'aria-describedby': idPista }, [
+        crearElemento('legend', { clase: 'grupo-opciones-leyenda' }, [leyenda, crearElemento('span', { clase: 'rotulo-opcional', texto: ' (opcional)' })]),
+        crearElemento('div', { clase: 'campo-telefono-caja' }, [parte(idCodigo, ROTULOS_TELEFONO.codigo, lista), parte(id, ROTULOS_TELEFONO.numero, casilla)]),
+        crearElemento('p', { clase: 'campo-pista', id: idPista, texto: PISTA_TELEFONO }),
+        crearElemento('div', { clase: 'campo-error', id: `${idCodigo}-error`, hidden: true }),
+        crearElemento('div', { clase: 'campo-error', id: `${id}-error`, hidden: true }),
+      ]);
     }
 
     function crearCampoAlergias(id, valor) {
-      return crearCampo({ id, etiqueta: R.CAMPOS_DATOS_PACIENTE.alergias, valor, opcional: true, pista: PISTAS_CONTACTO.alergias,
+      return crearCampo({ id, etiqueta: R.CAMPOS_DATOS_PACIENTE.alergias, valor, opcional: true, pista: PISTA_ALERGIAS,
         atributos: { maxlength: R.MAXIMO_LETRAS_ALERGIAS, 'data-dato': 'alergias' }, ancho: 'completo' });
     }
 
     // Grupo de opciones (radios o casillas, loop_017): un fieldset con su leyenda, cada opción en una etiqueta de
     // 32 px (loop_026) y el error enlazado al grupo (mismo contrato que «Campo de formulario»).
-    // opciones: { id, leyenda, nombre, tipo: 'radio' | 'checkbox', opciones: [{ valor, texto, id? }], valor, pista, oculto }
+    // opciones: { id, leyenda, nombre, tipo: 'radio' | 'checkbox', opciones: [{ valor, texto, id? }], valor, pista, oculto,
+    //   atributosOpcion (los mismos en cada casilla: p. ej. data-dato) }
     function crearGrupoOpciones(opcionesGrupo) {
-      const { id, leyenda, nombre, tipo, opciones: lista, valor, pista, oculto: esOculto, ancho, enCompacto } = opcionesGrupo;
+      const { id, leyenda, nombre, tipo, opciones: lista, valor, pista, oculto: esOculto, ancho, enCompacto, atributosOpcion, ayuda, opcional } = opcionesGrupo;
       const idPista = pista ? `${id}-pista` : null;
       const grupo = crearElemento('fieldset', {
         clase: armarClasesTamano({ clase: 'campo-form grupo-opciones', ancho, enCompacto }), id, 'data-campo': id, tabindex: '-1',
         role: tipo === 'radio' ? 'radiogroup' : null, 'aria-describedby': idPista, hidden: esOculto || null,
       }, [
-        crearElemento('legend', { clase: 'grupo-opciones-leyenda', texto: leyenda }),
+        crearElemento('legend', { clase: 'grupo-opciones-leyenda' }, [leyenda, opcional ? crearElemento('span', { clase: 'rotulo-opcional', texto: ' (opcional)' }) : null,
+          ayuda ? crearBotonAyuda(ayuda.tema, ayuda.nombre) : null]),
         crearElemento('div', { clase: 'opciones' }, lista.map((opcion, i) => {
           const idOpcion = opcion.id || `${id}-${i}`;
-          const control = crearElemento('input', { type: tipo, id: idOpcion, name: nombre || id, value: opcion.valor });
+          const control = crearElemento('input', Object.assign({ type: tipo, id: idOpcion, name: nombre || id, value: opcion.valor }, atributosOpcion));
           control.checked = tipo === 'radio' ? valor === opcion.valor : Boolean(opcion.marcada);
           return crearElemento('label', { clase: 'opcion', for: idOpcion }, [control, crearElemento('span', { texto: opcion.texto })]);
         })),
@@ -252,6 +283,53 @@
         crearElemento('div', { clase: 'campo-error', id: `${id}-error`, hidden: true }),
       ]);
       return grupo;
+    }
+
+    // ---------- loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §7.1; D-125, D-112): elegir UNA opción según cuántas hay ----------
+    // Hasta el umbral (dato: D.UMBRAL_OPCIONES_BOTONES), botones (radios); más, lista desplegable con «vacio» primero (null:
+    // un filtro que siempre tiene valor). El mismo id en los dos casos (validadores y marca de D-126 sin cambio); name = id,
+    // así una vista reconoce el control por evento.target.name sea cual sea. Elige BUSCADOR (crearCombobox) quien llama,
+    // cuando el conjunto crece sin tope en el producto.
+    // opciones: { id, leyenda, opciones: [{ valor, texto, grupo?, origen? }], valor, pista, vacio, ancho, enCompacto, oculto,
+    //   atributos, ayuda, opcional }. grupo: optgroup en la desplegable; origen: se suma al texto del botón (sin grupos a la vista).
+    function crearEleccion(opcionesEleccion) {
+      const { id, leyenda, opciones: lista, valor, pista, vacio, ancho, enCompacto, oculto: esOculto, atributos, ayuda, opcional } = opcionesEleccion;
+      if (typeof umbralOpcionesBotones !== 'number') throw new Error('Falta el umbral de opciones (D.UMBRAL_OPCIONES_BOTONES): sin él no se decide entre botones y desplegable');
+      if (lista.length <= umbralOpcionesBotones) {
+        const opcionesBotones = lista.map((o) => ({ valor: o.valor, texto: o.origen ? `${o.texto} · ${o.origen}` : o.texto }));
+        return crearGrupoOpciones({ id, leyenda, tipo: 'radio', opciones: opcionesBotones, valor, pista, oculto: esOculto, ancho, enCompacto, atributosOpcion: atributos, ayuda, opcional });
+      }
+      const opcion = (o) => crearElemento('option', { value: o.valor, texto: o.texto });
+      const grupos = [];
+      lista.forEach((o) => {
+        const ultimo = grupos.at(-1);
+        if (ultimo && ultimo.grupo === o.grupo) ultimo.opciones.push(o);
+        else grupos.push({ grupo: o.grupo, opciones: [o] });
+      });
+      const opcionesSelect = [vacio === null || vacio === undefined ? null : crearElemento('option', { value: '', texto: vacio }),
+        ...grupos.flatMap((g) => (g.grupo ? [crearElemento('optgroup', { label: g.grupo }, g.opciones.map(opcion))] : g.opciones.map(opcion)))].filter(Boolean);
+      const campo = crearCampo({ id, etiqueta: leyenda, tipo: 'select', valor, opcionesSelect, pista, ancho, enCompacto, atributos, ayuda, opcional });
+      if (esOculto) campo.hidden = true;
+      return campo;
+    }
+
+    const esDesplegable = (control) => String(control.tagName).toLowerCase() === 'select';
+
+    // Lo elegido en una elección (botones o desplegable); '' si nada o si no está en pantalla.
+    function leerEleccion(id) {
+      const control = $(id);
+      if (!control) return '';
+      if (esDesplegable(control)) return control.value;
+      const marcada = control.querySelector('input:checked');
+      return marcada ? marcada.value : '';
+    }
+
+    // Pone lo elegido ('' = nada) en una elección de cualquiera de las dos formas.
+    function fijarEleccion(id, valor) {
+      const control = $(id);
+      if (!control) return;
+      if (esDesplegable(control)) control.value = valor || '';
+      else control.querySelectorAll('input').forEach((radio) => { radio.checked = radio.value === valor; });
     }
 
     // ---------- Combobox con lista (loop_022, paso 4; WAI-ARIA APG «Combobox with listbox popup»; §7 de la design note) ----------
@@ -263,7 +341,7 @@
     const ESPERA_ANUNCIO_MS = 500;
 
     function crearCombobox(opcionesCombo) {
-      const { id, etiqueta, pista, opcional, valor, atributos, despues, buscar, alElegir, alEscribir, ancho, enCompacto } = opcionesCombo;
+      const { id, etiqueta, pista, opcional, valor, atributos, despues, buscar, alElegir, alEscribir, ancho, enCompacto, ayuda } = opcionesCombo;
       if (!C || typeof buscar !== 'function' || typeof alElegir !== 'function') throw new Error('El combobox necesita el buscador, qué buscar y qué hacer al elegir');
       const claseCampo = armarClasesTamano({ clase: 'campo-form combobox', ancho, enCompacto });
       const idLista = `${id}-lista`;
@@ -290,11 +368,20 @@
         }
       }
       function abrir(activa) {
+        const estabaAbierta = estado.abierta;
         estado.abierta = estado.opciones.length > 0;
         estado.activa = estado.abierta ? activa : -1;
         lista.hidden = !estado.abierta;
         input.setAttribute('aria-expanded', String(estado.abierta));
         marcarActiva();
+        // loop_044, CR-2 (U-03; T44-8): con zoom al 200 % la lista se abría fuera de la vista. Solo al pasar de cerrada a abierta, sin mover el foco:
+        // escribir con la lista ya abierta no vuelve a desplazar
+        if (!estabaAbierta && estado.abierta) {
+          lista.scrollIntoView({ block: 'nearest' });
+          // loop_044, paso 5b (Q-1): si no caben las dos, manda la casilla. Con la casilla tapada, la tecla siguiente la traía de vuelta
+          // y la pantalla saltaba; ya a la vista, 'nearest' no mueve nada
+          input.scrollIntoView({ block: 'nearest' });
+        }
       }
       function cerrar() {
         estado.abierta = false;
@@ -371,12 +458,89 @@
 
       const rotulo = crearElemento('label', { for: id }, [etiqueta, opcional ? crearElemento('span', { clase: 'rotulo-opcional', texto: ' (opcional)' }) : null]);
       return crearElemento('div', { clase: claseCampo, 'data-campo': id }, [
-        crearElemento('div', { clase: 'campo-rotulo' }, [rotulo]),
+        crearElemento('div', { clase: 'campo-rotulo' }, [rotulo, ayuda ? crearBotonAyuda(ayuda.tema, ayuda.nombre) : null]),
         crearElemento('div', { clase: 'combobox-caja' }, [input, lista]),
         idPista ? crearElemento('p', { clase: 'campo-pista', id: idPista, texto: pista }) : null,
         anuncio,
         ...(despues || []),
         crearElemento('div', { clase: 'campo-error', id: `${id}-error`, hidden: true }),
+      ]);
+    }
+
+    // ---------- loop_034 (§3.5 y §3.7; amenaza A1): la casilla de contraseña ----------
+    // Nunca recibe un valor (no tiene parámetro para eso): lo escrito vive solo en la casilla mientras se escribe.
+    // «Mostrar contraseña» cambia el type (WCAG 3.3.8: se puede revisar lo escrito sin copiarlo de memoria).
+    const AUTOCOMPLETAR_CONTRASENA = Object.freeze(['new-password', 'current-password']);
+    const TEXTOS_MOSTRAR = Object.freeze({ mostrar: 'Mostrar contraseña', ocultar: 'Ocultar contraseña' });
+    const ICONO_MOSTRAR = 'key-round';
+
+    function crearCampoContrasena(opcionesCampo) {
+      const { id, etiqueta, autocompletar, pista, maximo, ancho, enCompacto } = opcionesCampo || {};
+      if (Object.hasOwn(opcionesCampo || {}, 'valor')) throw new Error('La casilla de contraseña no recibe un valor (amenaza A1)');
+      if (!AUTOCOMPLETAR_CONTRASENA.includes(autocompletar)) throw new Error(`El autocompletar de la contraseña es ${AUTOCOMPLETAR_CONTRASENA.join(' o ')}, no «${autocompletar}»`);
+      const idPista = pista ? `${id}-pista` : null;
+      const casilla = crearElemento('input', {
+        id, name: id, type: 'password', autocomplete: autocompletar, spellcheck: 'false', autocapitalize: 'off',
+        maxlength: maximo, 'aria-describedby': idPista,
+      });
+      const mostrar = crearElemento('button', { type: 'button', clase: 'boton boton--secundario boton-mostrar-contrasena',
+        'aria-pressed': 'false', 'aria-controls': id, 'data-mostrar-contrasena': id }, [crearIcono(ICONO_MOSTRAR), TEXTOS_MOSTRAR.mostrar]);
+      // La casilla y su botón en el mismo renglón (E1 de §11.2; si no caben, el botón baja): la pista sigue justo debajo
+      // de la casilla, como en todo campo (regla de loop_019)
+      return crearElemento('div', { clase: armarClasesTamano({ clase: 'campo-form campo-contrasena', ancho, enCompacto }), 'data-campo': id }, [
+        crearElemento('div', { clase: 'campo-rotulo' }, [crearElemento('label', { for: id, texto: etiqueta })]),
+        crearElemento('div', { clase: 'campo-contrasena-caja' }, [casilla, mostrar]),
+        idPista ? crearElemento('p', { clase: 'campo-pista', id: idPista, texto: pista }) : null,
+        crearElemento('div', { clase: 'campo-error', id: `${id}-error`, hidden: true }),
+      ]);
+    }
+
+    function ponerVisible(boton, visible) {
+      const casilla = $(boton.getAttribute('aria-controls'));
+      if (casilla) casilla.setAttribute('type', visible ? 'text' : 'password');
+      boton.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      boton.replaceChildren(crearIcono(ICONO_MOSTRAR), visible ? TEXTOS_MOSTRAR.ocultar : TEXTOS_MOSTRAR.mostrar);
+    }
+
+    const alternarContrasena = (boton) => ponerVisible(boton, boton.getAttribute('aria-pressed') !== 'true');
+
+    // §3.7 (regla 2): tras «Siguiente», «Guardar» o «Cancelar» la casilla se vacía y vuelve a ocultarse.
+    function vaciarContrasena(id) {
+      const casilla = $(id);
+      if (!casilla) return;
+      casilla.value = '';
+      const boton = casilla.parentNode ? casilla.parentNode.querySelector(`[data-mostrar-contrasena="${id}"]`) : null;
+      if (boton) ponerVisible(boton, false);
+      else casilla.setAttribute('type', 'password');
+    }
+
+    // El correo de la cuenta como usuario oculto del formulario de contraseña: el gestor de contraseñas del navegador sabe de
+    // quién es la que guarda (Chrome lo pide en la consola). No es un dato secreto; no se enfoca ni se lee en voz alta.
+    const crearUsuarioOculto = (id, correo) => crearElemento('input', { id, type: 'email', autocomplete: 'username', value: correo,
+      hidden: true, readonly: true, tabindex: '-1', 'aria-hidden': 'true' });
+
+    // ---------- loop_034 (§3.2; D-133 (1), D-034-1): el grupo del código al correo ----------
+    // estado = { enviado: 'NNNNNN' | null, confirmado }. destinoVisible: el correo ya enmascarado (amenaza A7).
+    function crearGrupoCodigo({ prefijo, leyenda, estado, destinoVisible, cifras } = {}) {
+      const { enviado, confirmado } = estado || {};
+      const pendiente = Boolean(enviado) && !confirmado;
+      const accion = (icono, texto, atributo) => crearBotonIconoTexto({ icono, texto, atributos: { [atributo]: prefijo } });
+      return crearElemento('fieldset', { clase: 'grupo-confirmar', id: `${prefijo}-confirmar` }, [
+        crearElemento('legend', { clase: 'grupo-opciones-leyenda', texto: leyenda }),
+        confirmado
+          ? crearElemento('p', { clase: 'estado-confirmado', id: `${prefijo}-confirmado`, 'aria-live': 'polite' }, [crearIconoEstado('listo'), crearElemento('span', { texto: 'Correo confirmado.' })])
+          : crearElemento('p', { clase: 'nota', id: `${prefijo}-confirmado`, 'aria-live': 'polite', texto: enviado ? '' : 'Pulse «Enviar código»: le llega un código para confirmar que el correo es suyo.' }),
+        !confirmado && !enviado ? crearElemento('div', { clase: 'acciones-bloque' }, [accion('send', 'Enviar código', 'data-enviar-codigo')]) : null,
+        pendiente ? crearElemento('div', { clase: 'aviso-info', role: 'status' }, [crearIcono('info', TAMANO_ICONO_GRANDE),
+          crearElemento('div', { clase: 'aviso-info-texto' }, [crearElemento('strong', { texto: `Código de la maqueta: ${enviado}.` }),
+            ` En QUIRO real le llega a su correo (${destinoVisible}).`])]) : null,
+        pendiente ? crearElemento('div', { clase: 'rejilla-campos' }, [
+          crearCampo({ id: `${prefijo}-codigo`, etiqueta: 'Código', atributos: { inputmode: 'numeric', maxlength: cifras, autocomplete: 'one-time-code' },
+            ancho: 'medio', enCompacto: 'entero' }),
+        ]) : null,
+        pendiente ? crearElemento('div', { clase: 'acciones-bloque' }, [
+          accion('check', 'Confirmar código', 'data-confirmar-codigo'), accion('send', 'Enviar otro código', 'data-enviar-codigo'),
+        ]) : null,
       ]);
     }
 
@@ -394,6 +558,10 @@
       nodo.textContent = fecha ? `Se lee: ${R.formatearFechaConDia(fecha)}` : '';
     }
 
+    // loop_033 (D-126, DISENO_DEFECTOS_Y_TEXTOS.md §2.3): un control que ya mostró su error lleva la marca «error visto»;
+    // la marca no se quita al borrar el error y vive lo que vive el control (un formulario redibujado nace sin marcas).
+    const MARCA_ERROR_VISTO = 'data-error-visto';
+
     function mostrarErrorCampo(id, mensaje, accion) {
       const control = $(id);
       const zona = $(`${id}-error`);
@@ -408,6 +576,7 @@
         zona.replaceChildren();
         return;
       }
+      control.setAttribute(MARCA_ERROR_VISTO, 'true');
       control.setAttribute('aria-invalid', 'true');
       zona.hidden = false;
       zona.replaceChildren(...[crearElemento('p', { clase: 'campo-error-texto' }, [crearIconoEstado('falta'), crearElemento('span', { texto: mensaje })]),
@@ -445,6 +614,42 @@
         ]))),
       );
       if (enfocar) resumen.focus();
+    }
+
+    // ---------- D-126: el error de un campo se borra en cuanto el campo vale (y vuelve si deja de valer) ----------
+    // ids: { clave: idCampo }; errores: { clave: mensaje } (lo que devuelve el validador sin efectos del formulario).
+    // Solo los campos con la marca reciben su error: nunca mientras se escribe por primera vez (MASTER, «Campo de formulario»).
+    const tieneMarca = (nodo) => Boolean(nodo) && nodo.getAttribute(MARCA_ERROR_VISTO) === 'true';
+
+    function revisarErroresVistos(ids, errores, { resumen } = {}) {
+      const vistos = {};
+      Object.entries(ids || {}).forEach(([clave, id]) => {
+        if (!tieneMarca($(id))) return;
+        const mensaje = (errores || {})[clave] || null;
+        mostrarErrorCampo(id, mensaje);
+        if (mensaje) vistos[id] = mensaje;
+      });
+      const nodoResumen = resumen ? $(resumen) : null;
+      if (nodoResumen && !nodoResumen.hidden) pintarResumenErrores(resumen, vistos, { enfocar: false });
+    }
+
+    // validadores: { ámbito: () => ({ ids, errores, resumen? }) }, sin efectos (leen la pantalla, no pintan ni enfocan).
+    // El ámbito es el data-campo del campo que cambió (campos fuera de formulario) o, si no, el id de su formulario.
+    function atenderCorreccion(evento, validadores) {
+      const objetivo = evento ? evento.target : null;
+      if (!objetivo || typeof objetivo.closest !== 'function' || !validadores) return false;
+      const campo = objetivo.closest('[data-campo]');
+      const claveCampo = campo ? campo.getAttribute('data-campo') : null;
+      const formulario = objetivo.closest('form');
+      const claveFormulario = formulario ? formulario.getAttribute('id') : null;
+      let ambito = null;
+      let clave = null;
+      if (claveCampo && Object.hasOwn(validadores, claveCampo)) [ambito, clave] = [campo, claveCampo];
+      else if (claveFormulario && Object.hasOwn(validadores, claveFormulario)) [ambito, clave] = [formulario, claveFormulario];
+      if (!ambito || !(tieneMarca(ambito) || ambito.querySelector(`[${MARCA_ERROR_VISTO}="true"]`))) return false;
+      const { ids, errores, resumen } = validadores[clave]();
+      revisarErroresVistos(ids, errores, { resumen });
+      return true;
     }
 
     // ---------- Aviso breve (toast) ----------
@@ -561,16 +766,27 @@
       ANCHOS_CAMPO,
       armarClasesTamano,
       crearCampo,
-      crearCamposTelefonos,
+      crearCampoTelefono,
+      PISTA_CELULAR_CUENTA,
       crearCampoAlergias,
       crearGrupoOpciones,
+      crearEleccion,
+      leerEleccion,
+      fijarEleccion,
       crearCombobox,
+      crearCampoContrasena,
+      alternarContrasena,
+      vaciarContrasena,
+      crearUsuarioOculto,
+      crearGrupoCodigo,
       leerOpcionElegida,
       pintarLecturaFecha,
       mostrarErrorCampo,
       pintarErroresFormulario,
       crearResumenErrores,
       pintarResumenErrores,
+      revisarErroresVistos,
+      atenderCorreccion,
       mostrarAvisoBreve,
       seSolapan,
       fijarFondoInerte,

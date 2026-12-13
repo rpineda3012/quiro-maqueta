@@ -455,7 +455,8 @@
 
   // Renglones: la «foto» es el nombre (lo que se escribió) y el vínculo, el id del elemento de la tabla.
   const PREFIJO_RENGLON = 'm';
-  const ESTADOS_PROPUESTA = crearMapa({ pendiente: 'Propuesto', aceptada: 'Aceptado', rechazada: 'Rechazado' });
+  // loop_035 (§3.4, D-113 (4)): «equivalente» = quien administra el hospital le asignó un material de su catálogo
+  const ESTADOS_PROPUESTA = crearMapa({ pendiente: 'Propuesto', aceptada: 'Aceptado', rechazada: 'Rechazado', equivalente: 'Equivalente del catálogo' });
 
   function crearRenglonDesdeTabla(items, elemento) {
     if (!elemento || estaVacio(elemento.id) || estaVacio(elemento.nombre)) throw new Error('Falta el material de la tabla');
@@ -549,23 +550,35 @@
 
   const resolver = (m, estado, firma, materialId) => Object.assign({}, m, { materialId, propuesta: Object.assign({}, m.propuesta, { estado, resueltaPor: firma }) });
 
-  // Acepta todos los pendientes con ese nombre en la lista: el titular decide una vez por material, no por hoja.
-  function aceptarPropuesto(pacientes, nombre, elementoId, firma) {
-    exigirFirma(firma);
-    if (estaVacio(elementoId)) throw new Error('Falta el material de la tabla al que se vincula');
-    let aceptados = 0;
+  // Resuelve todos los pendientes con ese nombre en la lista: se decide una vez por material, no por hoja. Solo cambian el
+  // vínculo y la marca de lo pendiente; el nombre escrito no (foto y vínculo, B9).
+  function resolverPendientesPorNombre(pacientes, nombre, estado, materialId, firma) {
+    let resueltos = 0;
     const nuevos = (pacientes || []).map((p) => {
       const hoja = obtenerHoja(p);
       if (!hoja || !sigueEnLista(p) || !hoja.items.some((m) => esPendiente(m) && mismoNombre(m.nombre, nombre))) return p;
       const items = hoja.items.map((m) => {
         if (!esPendiente(m) || !mismoNombre(m.nombre, nombre)) return m;
-        aceptados += 1;
-        return resolver(m, 'aceptada', firma, elementoId);
+        resueltos += 1;
+        return resolver(m, estado, firma, materialId);
       });
       return Object.assign({}, p, { materiales: Object.assign({}, p.materiales, { hoja: Object.assign({}, hoja, { items }) }) });
     });
-    if (aceptados === 0) throw new Error(`No hay ningún propuesto pendiente «${nombre}»`);
+    if (resueltos === 0) throw new Error(`No hay ningún propuesto pendiente «${nombre}»`);
     return nuevos;
+  }
+
+  function aceptarPropuesto(pacientes, nombre, elementoId, firma) {
+    exigirFirma(firma);
+    if (estaVacio(elementoId)) throw new Error('Falta el material de la tabla al que se vincula');
+    return resolverPendientesPorNombre(pacientes, nombre, 'aceptada', elementoId, firma);
+  }
+
+  // loop_035 (§3.4): quien administra el hospital le asigna al propuesto un material activo de su catálogo
+  function asignarEquivalentePropuesto(pacientes, nombre, equivalenteId, firma) {
+    exigirFirma(firma);
+    if (estaVacio(equivalenteId)) throw new Error('Falta el material del catálogo que se asigna como equivalente');
+    return resolverPendientesPorNombre(pacientes, nombre, 'equivalente', equivalenteId, firma);
   }
 
   function rechazarPropuesto(items, id, firma) {
@@ -697,16 +710,75 @@
     return faltaLado && puedeImprimirHoja(hoja, ajustes) ? MENSAJE_FRENO_LADO : null;
   }
 
-  function armarHojaImpresa({ paciente, hoja, contexto, impresoEl }, ajustes) {
+  // ---------- loop_035 (§3.5, D-107 (2)): el formato de impresión que carga el hospital ----------
+  // Es dato: título, código, recuadros de firma y pie. Lo que QUIRO exige imprimir queda en el código y no se toca.
+  const FORMATO_IMPRESION_DE_FABRICA = Object.freeze({ titulo: 'Hoja de materiales', codigo: '', recuadros: Object.freeze(['Tratante', 'Recibido por']), pie: '' });
+  const CARACTERES_QUE_NO_SE_VEN = /[\u{0}-\u{1f}\u{7f}]/u;
+  const TEXTO_CONTROL = 'Quite los caracteres especiales que no se ven.';
+
+  function exigirRegla(reglas, clave) {
+    if (!reglas || !Number.isInteger(reglas[clave])) throw new Error(`Falta la regla «${clave}»`);
+    return reglas[clave];
+  }
+
+  // Un campo de texto del formato: control primero (gana), luego vacío (si es obligatorio), luego largo.
+  function revisarCampoFormato(valor, { obligatorio, vacio, maximo, largo }) {
+    const texto = String(valor === undefined || valor === null ? '' : valor).trim();
+    if (CARACTERES_QUE_NO_SE_VEN.test(texto)) return TEXTO_CONTROL;
+    if (obligatorio && texto === '') return vacio;
+    return texto.length > maximo ? largo(maximo, texto.length) : null;
+  }
+
+  // datos = { titulo, codigo, recuadros: [texto], pie } → { campo: texto } (vacío = sin errores)
+  function validarFormatoImpresion(datos, reglas) {
+    const maximos = ['maximoTituloImpresion', 'maximoCodigoImpresion', 'maximoRecuadroImpresion', 'maximoPieImpresion', 'maximoRecuadros']
+      .map((clave) => exigirRegla(reglas, clave));
+    const [titulo, codigo, recuadro, pie, cuantosRecuadros] = maximos;
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw new Error('Falta el formato de impresión');
+    const recuadros = Array.isArray(datos.recuadros) ? datos.recuadros : [];
+    const errores = {};
+    const anotar = (campo, error) => { if (error) errores[campo] = error; };
+    anotar('titulo', revisarCampoFormato(datos.titulo, { obligatorio: true, vacio: 'Escriba el título de la hoja.', maximo: titulo,
+      largo: (max, n) => `El título lleva hasta ${max} caracteres; tiene ${n}.` }));
+    anotar('codigo', revisarCampoFormato(datos.codigo, { maximo: codigo, largo: (max, n) => `El código lleva hasta ${max} caracteres; tiene ${n}.` }));
+    if (recuadros.length > cuantosRecuadros) anotar('recuadros', `Hasta ${cuantosRecuadros} recuadros de firma.`);
+    else {
+      recuadros.forEach((texto, i) => anotar(`recuadro${i + 1}`, revisarCampoFormato(texto, { obligatorio: i === 0, vacio: 'Escriba quién firma en el primer recuadro.',
+        maximo: recuadro, largo: (max, n) => `Cada recuadro lleva hasta ${max} caracteres; tiene ${n}.` })));
+      if (recuadros.length === 0) anotar('recuadro1', 'Escriba quién firma en el primer recuadro.');
+    }
+    anotar('pie', revisarCampoFormato(datos.pie, { maximo: pie, largo: (max, n) => `La nota al pie lleva hasta ${max} caracteres; tiene ${n}.` }));
+    return errores;
+  }
+
+  const limpiarFormato = (texto) => String(texto === undefined || texto === null ? '' : texto).trim();
+
+  // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): la hoja recibe la identidad ya dicha, dos textos (fecha de nacimiento y documento);
+  // sin ellos no se imprime: una hoja suelta tiene que volver a su paciente con los dos identificadores.
+  function exigirIdentidadImpresa(paciente) {
+    const identidad = paciente ? paciente.identidad : null;
+    const esTextoVisible = (v) => typeof v === 'string' && v.trim() !== '';
+    if (!identidad || !esTextoVisible(identidad.fechaNacimiento) || !esTextoVisible(identidad.documento)) {
+      throw new Error('Falta la identidad del paciente (fecha de nacimiento y documento) para imprimir la hoja');
+    }
+    return identidad;
+  }
+
+  function armarHojaImpresa({ paciente, hoja, contexto, impresoEl, formato }, ajustes) {
     if (!puedeImprimirHoja(hoja, ajustes)) throw new Error('Solo se imprime una hoja de materiales aprobada');
     const freno = describirFrenoImpresion({ paciente, hoja }, ajustes);
     if (freno) throw new Error(freno);
+    const identidad = exigirIdentidadImpresa(paciente);
     const alergias = String(paciente.alergias || '').trim();
     // loop_029 (M12): el lado de este momento, con la misma regla que las pantallas (A1, A3).
     const cirugia = R.describirCirugiaConLado({ cirugia: paciente.cirugia, lado: paciente.lado }, ajustes);
-    const base = `${paciente.nombre} · Cédula ${paciente.cedula}`;
+    const base = `${paciente.nombre} · Nació el ${identidad.fechaNacimiento} · ${identidad.documento}`;
+    const f = formato || FORMATO_IMPRESION_DE_FABRICA;
+    const notaPie = limpiarFormato(f.pie);
+    const pieQuiro = `QUIRO · maqueta con datos inventados · impresa el ${R.formatearFechaHora(impresoEl)}`;
     return {
-      titulo: 'Hoja de materiales',
+      titulo: limpiarFormato(f.titulo),
+      codigo: limpiarFormato(f.codigo),
       // Paso 3b (H-QA4-2): va en la cabecera de la tabla, que se repite en cada hoja: una hoja suelta vuelve a su paciente.
       // loop_029 (D-L12): con el lado, una página suelta con implantes no queda sin lado.
       identificacion: `${base}${cirugia.lado ? ` · ${cirugia.lado}` : ''}`,
@@ -714,16 +786,17 @@
       identificacionPartes: { base, lado: cirugia.lado },
       cirugia,
       encabezado: [['Hospital', contexto.hospital], ['Servicio', contexto.servicio], ['Lista', contexto.lista], ['Paciente', paciente.nombre],
-        ['Cédula', paciente.cedula], ['Cirugía', cirugia.texto], ['Fecha de quirófano', describirFechaQuirofanoImpresa(paciente.quirofano)]],
+        ['Fecha de nacimiento', identidad.fechaNacimiento], ['Documento', identidad.documento], ['Cirugía', cirugia.texto], ['Fecha de quirófano', describirFechaQuirofanoImpresa(paciente.quirofano)]],
       alergia: alergias ? { hay: true, texto: alergias } : { hay: false, texto: 'Alergias: ninguna anotada' },
       columnas: ['N.º', 'Material', 'Cantidad', 'Quién lo pone', 'Nota'],
       renglones: hoja.items.map((m, i) => ({
         numero: i + 1, material: m.nombre, cantidad: m.cantidad, quienPone: QUIENES_PONEN[m.quienPone] || m.quienPone, nota: m.nota || '',
       })),
       aprobacion: hoja.aprobacion ? `Aprobada por ${hoja.aprobacion.nombre} el ${describirMomento(hoja.aprobacion.cuando)}` : 'Aprobada (sin firma registrada)',
-      recuadros: ['Tratante', 'Recibido por'],
+      recuadros: (f.recuadros || []).map(limpiarFormato).filter((r) => r !== ''),
       lineasRecuadro: ['Nombre', 'Firma y sello', 'Fecha'],
-      pie: `QUIRO · maqueta con datos inventados · impresa el ${R.formatearFechaHora(impresoEl)}`,
+      // El pie de QUIRO no se quita: la nota del hospital va antes
+      pie: notaPie ? `${notaPie} · ${pieQuiro}` : pieQuiro,
     };
   }
 
@@ -732,6 +805,9 @@
     describirRiesgoMateriales,
     puedeImprimirHoja,
     armarHojaImpresa,
+    FORMATO_IMPRESION_DE_FABRICA,
+    validarFormatoImpresion,
+    asignarEquivalentePropuesto,
     MEDIOS_PEDIDO,
     ESTADOS_HOJA,
     validarMaterial,

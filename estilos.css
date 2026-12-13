@@ -104,6 +104,9 @@
   /* Títulos de columna fijos sobre la primera fila (loop_019, decisión 2). D-81: alojan el buscador de 32 px; 4 arriba
      (justo el anillo de foco, medido entero con la lista quieta y desplazada) + 32 + 4 abajo */
   --alto-encabezado-lista: 40px;
+  /* Q-1 de la QA de loop_043 (paso 4b): lo que reserva la casilla del buscador para que el ejemplo «Nombre, documento o
+     cirugía» (202 px en Noto Sans 14) quepa entero: 202 + relleno 36 + 12 + borde 2 */
+  --ancho-buscador: 252px;
   /* loop_025 (§12.9): fila de títulos fija de las tablas de referencia: 8 + una línea (o el «?» de 20) + 8 */
   --alto-encabezado-tabla: 36px;
   --foco: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary-dark);
@@ -320,7 +323,10 @@ a.nav-item:hover { background: var(--banda-cromo); }
 }
 .nav-item[aria-current="page"]:focus-visible { box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo), var(--foco-cromo); }
 .nav-item[aria-current="page"] .icono-circulo { background: var(--circulo-cromo-actual); color: var(--icono-circulo-actual); }
-.nav-item[aria-disabled="true"] { color: var(--texto-cromo-secundario); cursor: default; }
+/* loop_034 (D-129): «Anotar paciente» en una lista que espera a su titular; no navega y lo dice el cursor */
+.nav-item[aria-disabled="true"] { color: var(--texto-cromo-secundario); cursor: not-allowed; opacity: 0.6; }
+/* El texto secundario del cromo es blanco pleno (§15.5): se distingue por la opacidad (control inactivo, WCAG 1.4.3) */
+a.nav-item[aria-disabled="true"]:hover { background: transparent; }
 
 .persona {
   margin-top: auto;
@@ -533,6 +539,9 @@ main:focus-visible { box-shadow: none; }
   border-color: var(--border);
   cursor: not-allowed;
 }
+/* loop_034 (D-129): un enlace-botón desactivado («Anotar» en una lista en espera) no cambia al pasar ni al pulsar */
+.boton[aria-disabled="true"]:hover,
+.boton[aria-disabled="true"]:active { background: var(--background); border-color: var(--border); transform: none; }
 .boton--terciario:disabled { border-color: transparent; background: transparent; }
 .boton-nota { font-size: var(--texto-secundario); }
 
@@ -550,6 +559,7 @@ main:focus-visible { box-shadow: none; }
   justify-content: center;
   width: calc(var(--objetivo-minimo) - 4px);
   height: calc(var(--objetivo-minimo) - 4px);
+  flex: none;                        /* loop_035: dentro de un título flex que se parte no se encoge (área de clic ≥ 24) */
   margin-left: var(--space-xs);
   padding: 0;
   border-radius: 50%;
@@ -711,17 +721,19 @@ main:focus-visible { box-shadow: none; }
 /* Buscador en la celda «Paciente» (D-81): sin rótulo visible; el nombre accesible es «Buscar paciente» (rótulo oculto) */
 .col-paciente--busqueda { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
 .col-paciente-titulo { flex: none; }
-.col-paciente--busqueda > .campo--busqueda { flex: 1 1 auto; min-width: 0; display: block; max-width: 420px; }
+/* Q-1 (loop_043, paso 4b): la casilla no baja de --ancho-buscador; la columna «Paciente» de la rejilla reserva lo mismo */
+.col-paciente--busqueda > .campo--busqueda { flex: 1 1 auto; min-width: var(--ancho-buscador); display: block; max-width: 420px; }
 /* El encabezado va en 13 px negrita gris; el campo conserva la letra base (14, normal, texto principal) */
 .col-paciente--busqueda input { font-size: var(--texto-normal); font-weight: 400; }
 /* H-QA4c-1: el botón de borrar del navegador reservaba ~16 px y, con la barra de Windows visible, cortaba el ejemplo a
    1024 y 768. Esc y «Mostrar todos los pacientes» ya borran la búsqueda */
 #busqueda::-webkit-search-cancel-button { display: none; }
-/* Columna angosta (lista < 900 px): «Paciente» no cabe junto al campo sin cortar el ejemplo. El campo toma la celda
+/* Columna angosta (lista < 980 px): «Paciente» no cabe junto al campo sin cortar el ejemplo. El campo toma la celda
    entera y el título queda solo para el lector; la columna la siguen nombrando el campo y los nombres en negrita.
    Repite a propósito el patrón de .visualmente-oculto: esa clase fuerza position: absolute sin vuelta atrás y aquí el
-   título tiene que volver a verse desde 900 px (H3c-5) */
-@container lista (max-width: 899px) {
+   título tiene que volver a verse desde 980 px (H3c-5). Q-1 (loop_043, paso 4b): antes desde 900; hasta 972 la casilla
+   quedaba bajo sus 252 px con el título y su hueco al lado (65 px); desde 980 le quedan 255, y a 1280 de ventana, 259 */
+@container lista (max-width: 979px) {
   .col-paciente-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @container lista (max-width: 639px) {
@@ -815,7 +827,8 @@ main:focus-visible { box-shadow: none; }
 /* Un nombre o una cirugía sin espacios parte la palabra: no se monta sobre Chequeo ni desborda a 200 % (H-QA4c-4) */
 .fila-nombre { font-weight: 700; font-size: var(--texto-subtitulo); color: var(--foreground); overflow-wrap: anywhere; }
 .fila-espera { font-size: var(--texto-secundario); color: var(--foreground-muted); font-variant-numeric: tabular-nums; }
-.fila-cedula { font-size: var(--texto-secundario); color: var(--foreground); font-variant-numeric: tabular-nums; }
+/* loop_043 (C-11 de la tanda 2a): la línea dice la fecha de nacimiento y el documento; antes, solo la cédula */
+.fila-identidad { font-size: var(--texto-secundario); color: var(--foreground); font-variant-numeric: tabular-nums; }
 .fila-puesto { font-size: var(--texto-minimo); color: var(--primary-dark); font-weight: 700; }
 .fila--operado { grid-template-columns: minmax(0, 1fr); }
 .fila-desenlace { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-size: var(--texto-secundario); }
@@ -834,7 +847,8 @@ main:focus-visible { box-shadow: none; }
 @container lista (min-width: 640px) {
   .lista-encabezado {
     display: grid;
-    grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
+    /* Q-1 (loop_043, paso 4b): «Paciente» no baja de --ancho-buscador, aquí y en .fila, para que las columnas coincidan */
+    grid-template-columns: minmax(var(--ancho-buscador), 1.8fr) repeat(3, minmax(0, 1fr));
     align-items: center;
     gap: var(--space-md);
     /* deja el hueco de «Más acciones» para que las columnas coincidan con las filas */
@@ -844,10 +858,10 @@ main:focus-visible { box-shadow: none; }
     color: var(--foreground-muted);
   }
   /* Operados y Salieron: sin columnas de estado, la misma rejilla que sus filas (el buscador sigue en «Paciente») */
-  .lista-encabezado:has(> .col-indicador[hidden]) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); padding-right: var(--space-md); }
+  .lista-encabezado:has(> .col-indicador[hidden]) { grid-template-columns: minmax(var(--ancho-buscador), 2fr) minmax(0, 3fr); padding-right: var(--space-md); }
   .col-indicador { display: inline-flex; align-items: center; }
   .fila {
-    grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(var(--ancho-buscador), 1.8fr) repeat(3, minmax(0, 1fr));
     align-items: start;
     gap: var(--space-md);
     padding: var(--space-sm-md) var(--space-md);
@@ -855,12 +869,12 @@ main:focus-visible { box-shadow: none; }
   .fila-paciente { grid-column: auto; gap: 0; }
   .fila-nombre-linea { justify-content: start; column-gap: var(--space-sm-md); }
   .fila-nombre { font-size: var(--texto-normal); }
-  .fila-espera, .fila-cedula { font-size: var(--texto-secundario); }
+  .fila-espera, .fila-identidad { font-size: var(--texto-secundario); }
   .fila-cirugia { font-size: var(--texto-secundario); }
   .fila-resumen { display: none; }
   .indicador { gap: 2px; }
   .indicador-nombre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .fila--operado { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; }
+  .fila--operado { grid-template-columns: minmax(var(--ancho-buscador), 2fr) minmax(0, 3fr); align-items: center; }
 }
 
 /* ---------- Recordatorio de lista sin novedades (decisión 16) ---------- */
@@ -903,7 +917,9 @@ main:focus-visible { box-shadow: none; }
   padding: var(--space-xs) var(--space-xs) var(--space-lg);
   scroll-padding-block: var(--space-md);
 }
-.nota-pagina { font-size: var(--texto-secundario); color: var(--foreground-muted); margin-top: var(--space-xs); }
+/* loop_038, tanda 2g (OC-1, regla 5): la nota de la página tampoco pasa del ancho de lectura (la de «Hospitales y clínicas» llegaba
+   a 1134 px a 1920) */
+.nota-pagina { font-size: var(--texto-secundario); color: var(--foreground-muted); margin-top: var(--space-xs); max-width: var(--ancho-lectura); }
 
 /* ---------- Formularios (decisión 7: error junto al campo y resumen arriba) ---------- */
 .formulario { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -953,6 +969,21 @@ main:focus-visible { box-shadow: none; }
 .rejilla-campos > .ancho-largo { grid-column: span var(--ancho-campo-largo); }
 .rejilla-campos > .ancho-amplio { grid-column: span var(--ancho-campo-amplio); }
 .rejilla-campos > .ancho-completo { grid-column: 1 / -1; }
+/* loop_035, tanda 2f (§11.2, E1): una cédula sola en su formulario («Dar de alta a un tratante», «Pasar el papel»). La casilla
+   mide lo de su tamaño corto (las mismas columnas y canales de la rejilla) y el rótulo, la pista, la zona y el error usan el
+   renglón entero: en la celda corta, el error largo pasaba de 3 renglones a 768 y al 200 %. Va ANTES de la consulta compacta
+   (paso 4b, Q-2): la casilla tiene la misma especificidad en las dos, y gana la última */
+.rejilla-campos > .ancho-corto.campo-solo { grid-column: 1 / -1; }
+.rejilla-campos > .campo-solo > input {
+  width: calc(var(--ancho-campo-corto) * (100% - (var(--rejilla-columnas) - 1) * var(--rejilla-canal)) / var(--rejilla-columnas) + (var(--ancho-campo-corto) - 1) * var(--rejilla-canal));
+}
+/* loop_036 (C-56): el número mínimo con su texto a lo ancho («Días que se suman», el «Valor» de un ajuste): la casilla mide lo
+   mínimo y su error usa el renglón entero. Pesa una clase más que la de arriba; en compacto gana la suya, del mismo peso y
+   después (revisión de loop_036, R-1: antes estaba al final de la hoja y anulaba la mitad) */
+.rejilla-campos > .ancho-minimo.campo-solo { grid-column: 1 / -1; }
+.rejilla-campos > .ancho-minimo.campo-solo > input {
+  width: calc(var(--ancho-campo-minimo) * (100% - (var(--rejilla-columnas) - 1) * var(--rejilla-canal)) / var(--rejilla-columnas) + (var(--ancho-campo-minimo) - 1) * var(--rejilla-canal));
+}
 /* Compacto: la rejilla mide menos de 600 px (ficha, columna del calendario, zoom 200 %). Lo corto va a medias y lo largo
    a lo ancho; compacto-entero y compacto-mitad son las excepciones escritas en la tabla de cada pantalla (§2.3). CSS no
    acepta una variable en la condición: es el único número suelto de la regla */
@@ -960,6 +991,19 @@ main:focus-visible { box-shadow: none; }
   .rejilla-campos > :is(.ancho-minimo, .ancho-corto, .ancho-medio) { grid-column: span var(--ancho-campo-mitad); }
   .rejilla-campos > :is(.ancho-largo, .ancho-amplio, .ancho-completo, .compacto-entero) { grid-column: 1 / -1; }
   .rejilla-campos > .compacto-mitad { grid-column: span var(--ancho-campo-mitad); }
+  /* loop_035, tanda 2f (E1 con su texto a lo ancho, campo-solo): en compacto la casilla mide la mitad, como lo corto */
+  .rejilla-campos > .campo-solo > input {
+    width: calc(var(--ancho-campo-mitad) * (100% - (var(--rejilla-columnas) - 1) * var(--rejilla-canal)) / var(--rejilla-columnas) + (var(--ancho-campo-mitad) - 1) * var(--rejilla-canal));
+  }
+  /* revisión de loop_036 (R-1): el número mínimo también; su regla general pesa una clase más, esta pesa lo mismo y va después */
+  .rejilla-campos > .ancho-minimo.campo-solo > input {
+    width: calc(var(--ancho-campo-mitad) * (100% - (var(--rejilla-columnas) - 1) * var(--rejilla-canal)) / var(--rejilla-columnas) + (var(--ancho-campo-mitad) - 1) * var(--rejilla-canal));
+  }
+  /* loop_036, tanda 2f: «Invitar» con el tope (más abajo, .invitar-con-tope): en compacto el papel va a lo ancho, como todo lo largo.
+     La clase repetida gana a la regla de más abajo (va después y tendría la misma especificidad) */
+  #form-invitar.invitar-con-tope.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]) > [data-campo="invitar-papel"] { grid-column: 1 / -1; }
+  /* tanda 2g (C-63): y la fecha también, aunque se vea el error del papel (la regla de media rejilla de más abajo pesa menos) */
+  #form-invitar.invitar-con-tope.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]) > [data-campo="invitar-hasta"] { grid-column: 1 / -1; }
 }
 /* Una sola columna que no crece con su contenido: la casilla llena su celda y no la pasa (el campo de fecha de Chrome
    pide ~152 px y un campo corto a 1024 mide 150; loop_030, §3.3) */
@@ -1273,6 +1317,9 @@ main:focus-visible { box-shadow: none; }
 /* Con la ficha abierta y espacio a la izquierda, la ayuda va sobre el velo y no tapa la ficha */
 @media (min-width: 1024px) {
   .ficha:not([hidden]) ~ .panel-ayuda { right: auto; left: var(--space-md); }
+  /* loop_040, tanda 2h (C-50): hasta la mitad del alto; arriba queda sitio para lo enfocado (con el panel casi a todo el alto,
+     a 1280 × 720 «Cambiar» quedaba entre la banda fija y el panel: WCAG 2.2, 2.4.11). El texto largo se desplaza dentro */
+  .panel-ayuda { max-height: min(calc(100vh - var(--space-xl)), 50vh); }
 }
 .aviso-lista { list-style: none; margin: var(--space-xs) 0 0; padding: 0; display: grid; gap: var(--space-xs); }
 .aviso-lista li { display: flex; gap: var(--space-sm); align-items: flex-start; font-size: var(--texto-normal); }
@@ -1621,45 +1668,23 @@ main:focus-visible { box-shadow: none; }
 
 /* ======================= loop_018: cuenta, equipo y ajustes ======================= */
 
-/* ---------- Selector de lista (decisión 7): botón que despliega las listas, dentro del contexto ---------- */
-/* loop_027: «Cambiar de lista» y su «?» (quién ve cada lista) en el mismo renglón; las opciones, debajo, a todo el ancho */
+/* ---------- «Cambiar de lista» (loop_034, D-120 (1)): un enlace a «Mis listas», dentro del contexto ---------- */
+/* loop_027: «Cambiar de lista» y su «?» (quién ve cada lista) en el mismo renglón */
 .selector-lista { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: var(--space-xs); margin-top: 2px; }
 .selector-lista > .ayuda { margin-top: var(--space-xs); }
-.boton.boton-selector-lista { justify-self: start; margin-top: var(--space-xs); font-size: var(--texto-secundario); padding: 0 var(--space-sm-md); gap: var(--space-xs-sm); }
-/* Opciones de «Cambiar de lista»: panel de opciones sobre el cromo (§13.3) */
-.selector-lista-opciones {
-  grid-column: 1 / -1;
-  list-style: none;
-  margin: 0;
-  padding: var(--space-xs);
-  display: grid;
-  gap: 2px;
-  background: var(--primary) var(--degradado-cromo);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--sombra-flotante);
-}
-.selector-lista-opcion {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  min-height: var(--alto-control);
-  padding: var(--space-xs) var(--space-sm);
-  text-align: left;
-  font: inherit;
-  color: var(--texto-cromo);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: background-color var(--duracion-color) ease-out;
-}
-.selector-lista-opcion:hover, .selector-lista-opcion:active { background: var(--banda-cromo); }
-.selector-lista-opcion[aria-current="true"] { background: var(--banda-cromo); box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo); }
-.selector-lista-opcion:focus-visible { box-shadow: var(--foco-cromo); background: var(--banda-cromo); }
-.selector-lista-opcion[aria-current="true"]:focus-visible { box-shadow: inset var(--ancho-barra-actual) 0 0 var(--texto-cromo), var(--foco-cromo); }
-.selector-lista-nombre { font-size: var(--texto-secundario); font-weight: 700; color: var(--texto-cromo); }
-.selector-lista-opcion[aria-current="true"] .selector-lista-nombre { font-weight: 700; }
-.selector-lista-hospital { font-size: var(--texto-minimo); color: var(--texto-cromo-secundario); }
+.boton.boton-cambiar-lista { justify-self: start; margin-top: var(--space-xs); font-size: var(--texto-secundario); padding: 0 var(--space-sm-md); gap: var(--space-xs-sm); }
+
+/* ---------- loop_034 (§2.4): «Mis listas», un grupo por hospital; (§5.4) la razón de «Anotar» en espera ---------- */
+/* Cada fila: el servicio y la lista a la izquierda (dos renglones); papel · quién paga y pacientes · equipo en dos columnas;
+   el estado de una lista cerrada y «Abrir», a lo ancho debajo */
+.material.mis-listas-fila { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
+.mis-listas-fila > .material-nombre { grid-row: span 2; display: grid; gap: 2px; }
+.mis-listas-fila > .nota { grid-column: 1 / -1; }
+/* loop_034 (§6.2, §11.2): «cédula primero». Mientras los campos de la cuenta nueva están ocultos, lo que se queda solo en su
+   renglón (el papel de «Invitar») lo toma entero: sin hueco con y sin ellos. La cédula del titular de «Agregar lista» ya va a lo
+   ancho por campo-solo (loop_044, CR-19: se quitó su selector, que no tenía efecto) */
+#form-invitar .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]) > [data-campo="invitar-papel"] { grid-column: 1 / -1; }
+.anotar-razon { flex-basis: 100%; max-width: var(--ancho-lectura); margin: 0; text-align: right; }
 
 /* «Mi cuenta» vive con la sesión, al pie de la barra (no suma un grupo nuevo: la barra cabe desde 700 px) */
 .persona { display: grid; gap: 2px; }
@@ -1721,12 +1746,13 @@ main:focus-visible { box-shadow: none; }
 .panel-simular { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm-md); }
 .panel-simular .nota { color: var(--texto-cromo); max-width: var(--ancho-lectura); }
 .panel-simular .segmentado { flex-wrap: wrap; }
-.selector-lista-cobertura { font-size: var(--texto-minimo); color: var(--texto-cromo-secundario); }
 /* Paso 1 del alta: dos botones-tarjeta iguales, ninguno principal (D-031-4) */
 .grupo-papel, .grupo-confirmar, .grupo-titular { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--space-sm-md); }
 .pregunta-papel { padding: 0; font-size: var(--texto-subtitulo); font-weight: 700; color: var(--foreground); }
 .tarjeta-papel {
   display: grid;
+  /* loop_033 (C-9; D-97, D-124): la rejilla alinea arriba; las dos tarjetas toman el alto de la más alta */
+  align-self: stretch;
   gap: var(--space-xs);
   align-content: start;
   min-height: var(--alto-control);
@@ -1743,10 +1769,37 @@ main:focus-visible { box-shadow: none; }
 .tarjeta-papel:hover { background: var(--primary-tint); border-color: var(--borde-informativo); }
 .tarjeta-papel:focus-visible { box-shadow: var(--foco); }
 .tarjeta-papel[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-tint); }
+/* loop_034 (§2.5, fila 1): sin el correo confirmado las dos tarjetas se ven apagadas (iguales entre sí, D-97) */
+.tarjeta-papel[aria-disabled="true"],
+.tarjeta-papel[aria-disabled="true"]:hover { color: var(--foreground-muted); background: var(--background); border-color: var(--border); cursor: not-allowed; }
+.tarjeta-papel[aria-disabled="true"] .tarjeta-papel-titulo { color: var(--foreground-muted); }
 .tarjeta-papel-titulo { font-size: var(--texto-normal); font-weight: 700; color: var(--primary-dark); overflow-wrap: anywhere; }
 .tarjeta-papel-linea { font-size: var(--texto-secundario); color: var(--foreground-muted); overflow-wrap: anywhere; }
 .estado-confirmado { display: flex; align-items: center; gap: var(--space-xs-sm); font-size: var(--texto-secundario); font-weight: 700; color: var(--status-ready-text); }
 .estado-confirmado:focus-visible { box-shadow: var(--foco); }
+
+/* ---------- loop_034 (DISENO_CAMBIOS_DE_FLUJO.md §3.5, §3.8, §11.2): contraseña y «Entrada y seguridad» ---------- */
+/* La casilla y «Mostrar contraseña» en un renglón; si la celda es angosta (compacto, zoom), el botón baja. La celda conserva
+   su ancho de la rejilla: el botón no la ensancha */
+.campo-contrasena-caja { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
+.campo-contrasena-caja input { flex: 1 1 12rem; min-width: 0; }
+.campo-contrasena-caja .boton { flex: none; }
+
+/* ---------- loop_043, tanda 2b (DISENO_IDENTIDAD_PACIENTE.md §7.1): el teléfono con el código del país ---------- */
+/* Un grupo con su leyenda; «Código del país» y «Número» en dos mitades separadas por el canal de la rejilla: en una celda de columnas
+   pares (6 o 12) los bordes de las dos casillas caen sobre líneas de la rejilla (Ocupación del espacio, regla 1). Los rótulos de las
+   partes van en peso normal: la leyenda nombra el dato y ellos, sus partes (como la fecha de GOV.UK «Date input») */
+.campo-telefono { margin: 0; padding: 0; border: 0; min-width: 0; }
+.campo-telefono-caja { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--rejilla-canal); align-items: start; min-width: 0; }
+.campo-telefono-parte { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); min-width: 0; }
+.campo-telefono-parte .campo-rotulo label { font-weight: 400; }
+/* Dentro de un .grupo-campos la leyenda es inline-flex y se come el espacio inicial de « (opcional)»: se conserva */
+.campo-telefono > legend .rotulo-opcional { white-space: pre; }
+/* Los grupos de código de «Mis datos» van debajo de los campos, como en el alta */
+#form-mis-datos .grupo-confirmar { margin-top: var(--space-sm); }
+/* «Sesiones abiertas» es una subsección de «Entrada y seguridad» (antes, su propia sección) */
+.hoja-subseccion-titulo { margin: var(--space-sm) 0 0; font-size: var(--texto-normal); font-weight: 700; color: var(--foreground); overflow-wrap: anywhere; }
+.hoja-subseccion-titulo:focus-visible { box-shadow: var(--foco); }
 
 /* ---------- Avisos del equipo en la lista y en «Equipo»: informan y no se cierran (se atienden) ---------- */
 .aviso-equipo { padding-top: var(--space-xs); padding-bottom: var(--space-xs); }
@@ -1804,9 +1857,7 @@ main:focus-visible { box-shadow: none; }
 .cambio-ajuste--frenado .historial-que strong { color: var(--foreground); }
 
 /* ---------- Tablas de referencia (loop_022, paso 3; §8 de DISENO_TABLAS_REFERENCIA.md) ---------- */
-.interruptor-maqueta { display: grid; gap: var(--space-sm); justify-items: start; padding: var(--space-sm-md) var(--space-md); border: 1px dashed var(--border-control); border-radius: var(--radius-lg); }
-.interruptor-maqueta-rotulo { margin: 0; display: inline-flex; align-items: center; min-height: var(--alto-rotulo); font-size: var(--texto-secundario); font-weight: 700; }
-.interruptor-maqueta { justify-self: start; }
+/* loop_035 (D-106): el interruptor de la maqueta se quitó, y su estilo con él */
 .seccion-tabla { gap: var(--space-md); }
 /* loop_026 (§5): la tabla ocupa todo el ancho disponible (hasta el tope de 1600 px del contenido), no el de lectura */
 .pagina-cuerpo > .seccion-tabla { max-width: none; }
@@ -1865,7 +1916,7 @@ main:focus-visible { box-shadow: none; }
 #form-tabla .hoja-seccion-titulo:focus-visible { box-shadow: var(--foco); }
 /* Paso 3b (Q4-1): la página de tablas va a todo el ancho (sus tablas lo usan), pero sus formularios no pasan del tope de
    lectura (regla 5): los filtros de Plantillas y el formulario de agregar o modificar */
-#plantillas-filtros, #form-tabla { max-width: var(--ancho-lectura); }
+#plantillas-filtros, #form-tabla, #form-equivalente { max-width: var(--ancho-lectura); }
 
 /* Bajo 900 px cada fila pasa a tarjeta con su rótulo visible: nunca desborda en 768 */
 @media (max-width: 899px) {
@@ -2050,6 +2101,188 @@ main:focus-visible { box-shadow: none; }
 /* Paso 3b (Q4-4): en lugar de «Imprimir hoja», qué falta para imprimirla; en palabras y en rojo oscuro, no solo color */
 .aviso-freno-imprimir { margin: 0; color: var(--status-missing-text); }
 
+/* ---------- loop_035, tanda 2e (DISENO_ADMINISTRADOR_HOSPITAL.md §4.4, §5.3): «Médicos y listas» ---------- */
+/* Pedidos y listas por confirmar: el nombre y tres datos en columnas; el estado y las acciones, a lo ancho debajo */
+.material.medicos-fila { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.medicos-fila > .nota { grid-column: 1 / -1; }
+/* Las listas del hospital: una tarjeta por lista, una debajo de otra y sin la sangría de la lista; dentro, una columna
+   (título, cargo, sus botones, el formulario «Nombrar tratante» a lo ancho y el equipo) */
+.medicos-listas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.tarjeta.medicos-lista { display: grid; align-items: start; gap: var(--space-sm); padding: var(--space-md); }
+.medicos-lista-titulo { margin: 0; font-size: var(--texto-subtitulo); font-weight: 400; overflow-wrap: anywhere; }
+.medicos-lista-titulo:focus-visible { box-shadow: var(--foco); }
+.medicos-lista > .texto-bloque { margin: 0; }
+.material.medicos-miembro { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr); align-items: start; }
+/* «Mis listas» (§4.2): el ingreso al hospital, bajo el título del grupo */
+.mis-listas-ingreso { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.mis-listas-ingreso > .nota { margin: 0; }
+
+/* ---------- loop_035, tanda 2f (DISENO_ADMINISTRADOR_HOSPITAL.md §6.2, §7.1, §3.5): «Reportes», «Administración» y el formato ---------- */
+/* Totales y detalle: tabla de cifras alineadas a la derecha; los encabezados largos parten en renglones (nunca la tabla ancha) */
+.tabla-reportes-marco { min-width: 0; container: reportes / inline-size; }
+.tabla-reportes { border-collapse: collapse; width: 100%; font-size: var(--texto-secundario); table-layout: auto; }
+.tabla-reportes th, .tabla-reportes td { text-align: left; padding: var(--space-xs-sm) var(--space-sm); border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
+.tabla-reportes thead th { color: var(--foreground-muted); font-weight: 700; }
+.tabla-reportes tbody th { font-weight: 400; min-width: 16ch; }
+.tabla-reportes .reportes-cifra { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla-reportes .reportes-accion { white-space: nowrap; }
+.tabla-reportes tfoot th, .tabla-reportes tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--border-control); }
+/* Con poco ancho (1024, el reacomodo a 768 y el 200 %), cada fila pasa a tarjeta y cada celda dice su columna: nunca desborda */
+@container reportes (max-width: 819px) {
+  .tabla-reportes, .tabla-reportes tbody, .tabla-reportes tfoot, .tabla-reportes tr, .tabla-reportes th, .tabla-reportes td { display: block; width: 100%; }
+  .tabla-reportes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabla-reportes tbody tr, .tabla-reportes tfoot tr { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-xs) 0; margin-bottom: var(--space-sm); background: var(--surface); }
+  .tabla-reportes th, .tabla-reportes td { border: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-sm); align-items: baseline; min-width: 0; }
+  .tabla-reportes [data-rotulo]::before { content: attr(data-rotulo); color: var(--foreground-muted); font-weight: 400; }
+  .tabla-reportes .reportes-cifra { text-align: left; }
+  .tabla-reportes .reportes-accion { display: block; white-space: normal; }
+  .tabla-reportes .reportes-accion:empty { display: none; }
+  .tabla-reportes tfoot th, .tabla-reportes tfoot td { border: 0; }
+  .tabla-reportes tfoot th { display: block; }
+  .reportes-aviso td { display: block; }
+}
+.reportes-aviso .texto-bloque { margin: 0 0 var(--space-sm); max-width: var(--ancho-lectura); }
+/* Las secciones de «Reportes» van a lo ancho (seccion-tabla); sus notas no pasan del ancho de lectura */
+#reportes-cuerpo .seccion-tabla > .nota, #reportes-cuerpo .seccion-tabla > .texto-bloque { max-width: var(--ancho-lectura); }
+#reporte-detalle-titulo:focus-visible { box-shadow: var(--foco); }
+/* «Pasar el papel» (§11.2): la cédula corta y su zona; el formulario no pasa del ancho de lectura */
+#form-pasar-papel, #form-formato-impresion { max-width: var(--ancho-lectura); }
+/* La hoja impresa (§3.5): el código del formulario del hospital arriba a la derecha, junto al título */
+.impresion-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); }
+.impresion-codigo { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* ---------- loop_036, tanda 2e (DISENO_EQUIPO_QUIRO.md §3.1, §4.1, §11): «Hospitales y clínicas» (loop_038) y el pedido de hospital ---------- */
+/* La tabla de hospitales: como la de «Reportes»; bajo 900 px de contenedor, cada fila pasa a tarjeta y cada celda dice su columna */
+.tabla-hospitales-marco { min-width: 0; container: hospitales / inline-size; }
+.tabla-hospitales { border-collapse: collapse; width: 100%; font-size: var(--texto-secundario); table-layout: auto; }
+.tabla-hospitales th, .tabla-hospitales td { text-align: left; padding: var(--space-xs-sm) var(--space-sm); border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
+.tabla-hospitales thead th { color: var(--foreground-muted); font-weight: 700; }
+.tabla-hospitales tbody th { font-weight: 700; min-width: 16ch; }
+.hospitales-acciones { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+.hospitales-acciones:empty { padding: 0; }
+/* El formulario abierto va en su propia fila, a lo ancho de la tabla, y no pasa del ancho de lectura */
+.tabla-hospitales .fila-formulario > td { padding: var(--space-sm) var(--space-sm) var(--space-md); background: var(--background); }
+#form-convenio, #form-validar-hospital, #form-no-agregar, #form-pedir-hospital { max-width: var(--ancho-lectura); }
+@container hospitales (max-width: 899px) {
+  .tabla-hospitales, .tabla-hospitales tbody, .tabla-hospitales tr, .tabla-hospitales th, .tabla-hospitales td { display: block; width: 100%; }
+  .tabla-hospitales thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabla-hospitales tbody tr { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-xs) 0; margin-bottom: var(--space-sm); background: var(--surface); }
+  .tabla-hospitales th, .tabla-hospitales td { border: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-sm); align-items: baseline; min-width: 0; }
+  .tabla-hospitales [data-rotulo]::before { content: attr(data-rotulo); color: var(--foreground-muted); font-weight: 400; }
+  .tabla-hospitales td.hospitales-acciones { display: flex; }
+  .tabla-hospitales td.hospitales-acciones::before { flex: 1 0 100%; }
+  .tabla-hospitales td.hospitales-acciones:empty { display: none; }
+  .tabla-hospitales tbody tr.fila-formulario { border-style: dashed; }
+  .tabla-hospitales .fila-formulario > td { display: block; }
+}
+/* Los pedidos: nombre y quién arriba, las acciones debajo; el formulario abierto, a lo ancho del pedido */
+.material.hospitales-pedido { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.hospitales-pedido .nota { margin: 0; }
+/* loop_038, tanda 2f (DISENO_HOSPITALES_Y_CLINICAS.md §4.1 a §6.1, §12.2): «Hospitales y clínicas». Los formularios nuevos y el
+   historial del lugar no pasan del ancho de lectura; el correo del contacto puede cortarse en cualquier letra (sin desborde) */
+#form-agregar-lugar, #form-extender-convenio, #form-corregir-lugar, #historial-lugar { max-width: var(--ancho-lectura); }
+.hospitales-pedido [id$="-contacto"] { overflow-wrap: anywhere; }
+/* El historial en su fila: título, líneas (como las de «Lo hecho por el equipo de QUIRO») y «Cerrar» */
+.panel-fila { display: grid; gap: var(--space-sm); min-width: 0; }
+.panel-fila-titulo { margin: 0; font-size: var(--texto-normal); font-weight: 700; overflow-wrap: anywhere; }
+/* El antes y el después, y el motivo, de una línea del historial del lugar (aquí y en «Historial con QUIRO»), como su «qué» */
+.historial-detalle { margin: 0; font-size: var(--texto-secundario); color: var(--foreground); overflow-wrap: anywhere; max-width: var(--ancho-lectura); }
+/* «Agregar lista» (§4.1): sin el pedido, el asistente se desplaza solo y su pie queda abajo (como siempre); con el pedido a la
+   vista, se desplaza el marco entero (asistente, pie y pedido), para que nada quede sin alto a 768 ni al 200 % */
+.agregar-marco { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+/* loop_038, tanda 2g (OC-2): el marco que se desplaza lleva el aire del foco (4 px) que la región deja, como la región misma */
+.agregar-marco:has(> .agregar-pedir:not([hidden])) { overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--space-xs)); padding-inline: var(--space-xs); }
+.agregar-marco:has(> .agregar-pedir:not([hidden])) > .formulario { flex: none; }
+/* Hallado en el navegador: sin desplazamiento propio, el margen negativo de la región (aire del foco) abría una barra horizontal.
+   loop_038, tanda 2g (OC-2, regla 1): sin el margen sobra también el relleno lateral (sin recorte, el foco no lo necesita); con él,
+   el cuerpo quedaba 4 px a la derecha de la banda, del pie y del pedido */
+.agregar-marco:has(> .agregar-pedir:not([hidden])) #agregar-cuerpo { flex: none; overflow: visible; margin: 0; padding-inline: 0; }
+.agregar-pedir { display: grid; gap: var(--space-md); padding: var(--space-md) 0 var(--space-lg); max-width: var(--ancho-lectura); }
+.agregar-pedir[hidden] { display: none; }
+
+/* ---------- loop_036, tanda 2f (DISENO_EQUIPO_QUIRO.md §5.4, §11): «Ajustes de QUIRO» ---------- */
+/* Las tablas son las de «Hospitales y contratos» (tarjetas bajo 900 px); los valores propios, uno por renglón con su «Restablecer» */
+.parametros-propios { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.parametros-propios li, .parametros-restablecer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.tabla-parametros td > .parametros-restablecer { margin-top: var(--space-xs); }
+#form-parametro, #form-restablecer-parametro { max-width: var(--ancho-lectura); }
+/* La vista previa del texto de la franja: un párrafo del campo, debajo de la pista (§11.2: no es una celda) */
+.vista-previa { margin: 0; overflow-wrap: anywhere; }
+/* «Invitar» con el tope de equipo a la vista (§5.5; hallado en la matriz): la cédula va a lo ancho (su error no cabe en 3 renglones a
+   media rejilla); sin los campos de la cuenta nueva, la fecha y el papel comparten renglón; con ellos, el papel cierra el suyo */
+#form-invitar.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]) > [data-campo="invitar-papel"] { grid-column: span var(--ancho-campo-largo); }
+#form-invitar.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"]:not([hidden])) > [data-campo="invitar-papel"] { grid-column: 1 / -1; }
+/* loop_036, tanda 2g (hallado en la matriz completa, C-63): mientras se ve el error del papel («Un tratante no entra al equipo de una
+   lista que no es suya…»), a media rejilla pasaba de 3 renglones a 1024 y 768: la fecha baja a medio y el papel sube a amplio (un
+   solo renglón). El error va en :where() (no suma especificidad): pesan lo mismo que la regla de arriba y ganan por ir después; en
+   compacto ganan las de la consulta compacta (la clase repetida), que ponen los dos a lo ancho */
+#form-invitar.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]):where(:has(#invitar-papel-error:not([hidden]))) > [data-campo="invitar-hasta"] { grid-column: span var(--ancho-campo-medio); }
+#form-invitar.invitar-con-tope .rejilla-campos:has(> [data-campo="invitar-nombre"][hidden]):where(:has(#invitar-papel-error:not([hidden]))) > [data-campo="invitar-papel"] { grid-column: span var(--ancho-campo-amplio); }
+/* (en compacto, el papel a lo ancho: lo dice la consulta compacta, la única) */
+/* (el número mínimo solo en su renglón, campo-solo de C-56: va junto a la cédula corta, antes de la consulta compacta; R-1) */
+
+/* ---------- loop_040, tanda 2d (DISENO_CATALOGO_IDIOMA_REPORTES.md §7.1 a §7.3, §13.2): el catálogo en «Ajustes de QUIRO» ---------- */
+/* Siete segmentos no caben en un renglón a 1024 px: envuelven en renglones, en su orden, con la misma separación en los dos ejes */
+.segmentado--envuelve { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+/* Cada segmento del catálogo apila sus secciones como el cuerpo de la página; las de tabla van a lo ancho, las de texto a --ancho-lectura */
+.pagina-cuerpo > .catalogo-segmento { max-width: none; display: grid; gap: var(--space-lg); align-content: start; min-width: 0; }
+.catalogo-segmento > :not(.seccion-tabla) { max-width: var(--ancho-lectura); }
+.catalogo-pais > :is(.datos, .historial) { max-width: var(--ancho-lectura); }
+.catalogo-acciones { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+/* Lo programado, debajo de su fecha (palabra y fecha, nunca solo color) */
+.tabla-catalogo td > .nota { margin: var(--space-xs) 0 0; }
+/* «Agregar un país» abierto: el mismo fondo que el formulario abierto en una fila */
+.panel-catalogo { padding: var(--space-sm) var(--space-sm) var(--space-md); background: var(--background); border-radius: var(--radius); }
+#form-precio, #form-pais, #form-impuesto, #form-dejar-impuesto { max-width: var(--ancho-lectura); }
+/* §5.3: la nota del precio retirado en «Cambios», debajo de la firma */
+.historial-nota { margin: var(--space-xs) 0 0; }
+
+/* ---------- loop_036, tanda 2g (DISENO_EQUIPO_QUIRO.md §7.1, §11): «Cuentas y pruebas» ---------- */
+/* La tarjeta de la cuenta: sus datos (dl.datos) y cada acción en su renglón, con su razón al lado si no se puede (VM4) */
+.tarjeta-cuenta-acciones { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }
+.tarjeta-cuenta-acciones .nota { margin: 0; flex: 1 1 24ch; }
+#form-buscar-cuenta, #form-extender-prueba, #form-devolver-acceso { max-width: var(--ancho-lectura); }
+.tarjeta-cuenta > form { margin-top: var(--space-md); }
+
+/* ---------- loop_039, tanda 2e (DISENO_SOPORTE_QUIRO.md §7, §13.2): «Pedidos», la bandeja del equipo de QUIRO ---------- */
+/* Una lista de tarjetas a --ancho-lectura (no --ancho-contenido): cada pedido con su texto, sus acciones y su panel abierto */
+.pedidos-soporte { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); max-width: var(--ancho-lectura); }
+.pedido-soporte { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.pedido-soporte-texto { display: grid; gap: var(--space-xs); min-width: 0; }
+.pedido-soporte-texto > strong { overflow-wrap: anywhere; justify-self: start; }
+.pedido-soporte .nota, .pedido-estado { margin: 0; overflow-wrap: anywhere; }
+.pedido-estado { font-size: var(--texto-secundario); font-weight: 700; }
+/* Pasada la hora: ícono, palabra y color (MASTER «Regla de estados»: nunca solo color); también en «Hospitales y clínicas» (§9.2) */
+.pedido-atrasado { display: flex; gap: var(--space-xs-sm); align-items: flex-start; color: var(--status-missing-text); font-weight: 700; }
+.pedido-atrasado .icono-estado { flex: none; margin-top: 2px; }
+.hospitales-pedido strong { justify-self: start; overflow-wrap: anywhere; }
+/* El aviso por correo: un recuadro de lectura dentro de la tarjeta (en la maqueta no sale ningún correo) */
+.aviso-correo { display: grid; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 1px dashed var(--border-control); border-radius: var(--radius);
+  background: var(--background); min-width: 0; }
+.aviso-correo dd { overflow-wrap: anywhere; }
+.aviso-correo dd p { margin: 0; }
+#form-anotar-pedido, #form-resolver-pedido { max-width: var(--ancho-lectura); }
+
+/* ---------- loop_040, tanda 2f (DISENO_CATALOGO_IDIOMA_REPORTES.md §8.6): «Ver un ejemplo» y «Reportes de su hospital» ---------- */
+/* El ejemplo: un panel con el reporte en un recuadro de papel; su tabla es la de «Reportes» (con poco ancho, tarjetas) */
+.ejemplo-reporte { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--border); border-radius: var(--radius); background: var(--background);
+  min-width: 0; }
+.ejemplo-reporte > h3 { margin: 0; }
+.ejemplo-reporte > h3:focus-visible { box-shadow: var(--foco); }
+.ejemplo-reporte > .nota, .ejemplo-reporte > .acciones-bloque { margin: 0; }
+.ejemplo-reporte-papel { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px dashed var(--border-control); border-radius: var(--radius);
+  background: var(--surface); min-width: 0; }
+.ejemplo-reporte-papel > * { margin: 0; }
+.ejemplo-reporte-titulo { font-weight: 700; overflow-wrap: anywhere; }
+.ejemplo-reporte-aprobacion { font-weight: 700; overflow-wrap: anywhere; }
+.ejemplo-reporte-recuadros { padding-left: var(--space-lg); display: grid; gap: var(--space-xs); font-size: var(--texto-secundario); }
+/* Las acciones de cada reporte del administrador envuelven si no caben */
+.reportes-suyos-acciones { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+#form-pedir-reporte { max-width: var(--ancho-lectura); }
+/* Los formularios de «Reportes» del equipo van en una fila a lo ancho de la tabla: no pasan del ancho de lectura (hallado en la matriz) */
+#form-reporte, #form-reporte-fabrica { max-width: var(--ancho-lectura); }
+.reporte-impresion { display: none; }
+
 /* ---------- Hoja de materiales impresa (§6.3): solo con «Imprimir hoja»; Ctrl+P en otra pantalla imprime como antes ---------- */
 .hoja-impresion { display: none; }
 @media print {
@@ -2058,7 +2291,15 @@ main:focus-visible { box-shadow: none; }
   @page { @bottom-right { content: "Hoja " counter(page) " de " counter(pages); font-family: var(--font-body); font-size: var(--texto-minimo); color: var(--foreground-muted); } }
   body.imprimiendo-hoja { background: var(--surface); }
   body.imprimiendo-hoja > :not(#hoja-impresion) { display: none; }
-  body.imprimiendo-hoja .hoja-impresion { display: block; color: var(--foreground); background: var(--surface); font-size: var(--texto-normal); line-height: 1.4; }
+  /* loop_040, tanda 2h (C-48): medio milímetro a cada lado; sin él, el borde derecho de la tabla y de los recuadros caía justo en el
+     corte de la caja de contenido de la hoja A4 y el PDF mostraba solo un tercio del trazo */
+  body.imprimiendo-hoja .hoja-impresion { display: block; padding-inline: 0.5mm; color: var(--foreground); background: var(--surface); font-size: var(--texto-normal); line-height: 1.4; }
+  /* loop_040, tanda 2f (§8.6): los totales de «Reportes de su hospital», con las mismas piezas que la hoja impresa */
+  body.imprimiendo-reporte { background: var(--surface); }
+  body.imprimiendo-reporte > :not(#reporte-impresion) { display: none; }
+  body.imprimiendo-reporte .reporte-impresion { display: block; padding-inline: 0.5mm; color: var(--foreground); background: var(--surface); font-size: var(--texto-normal); line-height: 1.4; }
+  .impresion-tabla tfoot th, .impresion-tabla tfoot td { font-weight: 700; }
+  .impresion-tabla .impresion-cifra { text-align: right; font-variant-numeric: tabular-nums; }
   .impresion-titulo { font-size: var(--texto-titulo); margin: 0 0 var(--space-sm); }
   .impresion-encabezado { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--space-md); margin: 0 0 var(--space-sm); }
   .impresion-encabezado dt { font-weight: 700; }
@@ -2070,11 +2311,16 @@ main:focus-visible { box-shadow: none; }
   .impresion-tabla thead { display: table-header-group; }
   .impresion-tabla tr, .impresion-encabezado, .impresion-alergia, .impresion-recuadros { break-inside: avoid; }
   .impresion-tabla th, .impresion-tabla td { border: 1px solid var(--border-control); padding: var(--space-xs) var(--space-sm); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  /* La cabecera no se parte: «N.º» y «Cantidad» van en columnas angostas (1 %) */
-  .impresion-tabla th { font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+  /* La cabecera parte entre palabras, nunca dentro de una; «N.º» y «Cantidad» van en columnas angostas (1 %). loop_040, tanda 2h
+     (C-48): sin partir, los siete títulos de «Totales por lista» medían 1213 px en una hoja de 680 px; Chrome achicaba todo a
+     unos 6 pt y aun así cortaba las dos últimas columnas */
+  .impresion-tabla th { font-weight: 700; overflow-wrap: normal; }
   .impresion-tabla .impresion-identificacion th { border: 0; padding: 0 0 var(--space-xs); font-weight: 400; color: var(--foreground-muted); white-space: normal; overflow-wrap: anywhere; }
   .impresion-numero, .impresion-cantidad { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .impresion-aprobacion { margin: var(--space-md) 0; font-weight: 700; }
+  /* loop_040, tanda 2i (C-54): la línea «Paciente · Cédula» y los recuadros caen juntos en la misma hoja */
+  .impresion-firmas { break-inside: avoid; }
+  .impresion-identificacion-firmas { margin: 0 0 var(--space-xs); color: var(--foreground-muted); overflow-wrap: anywhere; }
   .impresion-recuadros { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
   .impresion-recuadro { border: 1px solid var(--foreground); min-height: 45mm; padding: var(--space-sm); }
   .impresion-recuadro h2 { font-size: var(--texto-subtitulo); margin: 0 0 var(--space-xs); }
@@ -2082,3 +2328,69 @@ main:focus-visible { box-shadow: none; }
   .impresion-linea::after { content: ""; flex: 1 1 auto; border-bottom: 1px solid var(--foreground); }
   .impresion-pie { margin: var(--space-md) 0 0; font-size: var(--texto-minimo); color: var(--foreground-muted); }
 }
+
+/* ======================= loop_041, tanda 2a: la zona pública, entrar, la bienvenida y «Correos de ejemplo» (DISENO_ACCESO_Y_PLAN.md §4) ======================= */
+/* ---------- Zona pública (§4.1): sin barra lateral ni barra superior, la columna principal ocupa todo el marco ---------- */
+[data-zona="publica"] .marco { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+/* Lo de una lista (su cobertura y su aviso de solo para mirar) no es de la zona pública: no hay lista que nombrar */
+[data-zona="publica"] :is(.cobertura-actual, .aviso-solo-mirar) { display: none; }
+.cabecera-publica {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-xs) var(--relleno-pagina);
+  background: var(--surface);
+}
+.cabecera-publica-marca { text-decoration: none; border-radius: var(--radius); }
+.cabecera-publica-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.cabecera-publica-enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alto-control);
+  padding: 0 var(--space-sm-md);
+  border-radius: var(--radius);
+  color: var(--primary-texto);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cabecera-publica-enlace:hover { background: var(--primary-tint); }
+/* Dónde estoy (D-154): el enlace de la pantalla abierta, sin subrayado y con una barra inferior (nunca solo el color) */
+.cabecera-publica-enlace[aria-current="page"] { text-decoration: none; box-shadow: inset 0 calc(-1 * var(--ancho-barra-actual)) 0 var(--primary); }
+
+/* ---------- Portada, planes y términos (§4.3) ---------- */
+.portada-que-hace { font-size: var(--texto-subtitulo); color: var(--foreground); }
+.tarjetas-planes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-md); align-items: stretch; }
+.pagina-cuerpo > .tarjetas-planes { max-width: none; }
+.tarjeta-plan { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); align-items: flex-start; }
+.tarjeta-plan-titulo { font-size: var(--texto-subtitulo); }
+.tarjeta-plan-lineas { margin: 0; padding-left: var(--space-md); display: grid; gap: var(--space-xs); font-size: var(--texto-secundario); overflow-wrap: anywhere; }
+.tarjeta-plan > .boton { margin-top: auto; }
+.terminos-seccion { display: grid; gap: var(--space-sm); }
+.enlace-texto { color: var(--primary-texto); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.enlace-texto:hover { text-decoration-thickness: 2px; }
+
+/* ---------- Crear cuenta e Iniciar sesión (§4.3): botones de servicio, separador y enlaces ---------- */
+.separador-texto { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--texto-secundario); color: var(--foreground-muted); }
+.separador-texto::before, .separador-texto::after { content: ""; flex: 1 1 0; border-top: 1px solid var(--border); }
+.enlaces-entrar { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); font-size: var(--texto-secundario); }
+.error-general:not([hidden]) { padding: var(--space-sm) var(--space-md); border-left: var(--ancho-barra-actual) solid var(--status-missing-text); background: var(--surface); }
+.bienvenida-lineas { margin: 0; padding-left: var(--space-md); display: grid; gap: var(--space-sm); }
+
+/* ---------- «Correos de ejemplo» (§4.6): panel del aviso de maqueta, como «Simular» ---------- */
+.panel-correos { flex-basis: 100%; display: grid; gap: var(--space-xs); max-height: 40vh; overflow-y: auto; }
+.panel-correos .correos-titulo { color: var(--texto-cromo); font-size: var(--texto-normal); }
+.panel-correos .nota { color: var(--texto-cromo); max-width: var(--ancho-lectura); }
+.correos-lista { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-xs); }
+.correo-ejemplo { padding: var(--space-xs) var(--space-sm); border: 1px solid var(--borde-cromo); border-radius: var(--radius); max-width: var(--ancho-lectura); overflow-wrap: anywhere; }
+.correo-ejemplo-para { font-size: var(--texto-minimo); color: var(--texto-cromo-secundario); }
+
+/* ======================= loop_041, tanda 2b: Mi plan, pagar, cancelar, descargar mis datos y Hablemos (DISENO_ACCESO_Y_PLAN.md §4.3) ======================= */
+/* El estado del plan, con el tamaño del texto de siempre (el ámbar del aviso de fin de prueba es .aviso--caduca, con su ícono) */
+.plan-estado-texto { font-size: var(--texto-normal); max-width: var(--ancho-lectura); }
+.enlaces-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+/* T2: el aviso de la tarjeta de ejemplo, destacado y en negrita, a lo ancho de la lectura */
+.aviso-tarjeta { max-width: var(--ancho-lectura); }
+.pagar-total { font-weight: 700; max-width: var(--ancho-lectura); }

@@ -42,9 +42,10 @@
       const salido = Boolean(paciente.salidaEl) && !paciente.operadoEl;
       const operado = Boolean(paciente.operadoEl) || salido;
       const riesgo = paciente.fechaEnRiesgo && paciente.fechaEnRiesgo.enRiesgo ? paciente.fechaEnRiesgo : null;
-      // Decisión 21 de loop_015: dos datos de identidad en cada fila (nombre y cédula); la espera, al lado de la cédula
+      // Decisión 21 de loop_015: dos datos de identidad en cada fila; la espera, al lado. loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): los
+      // dos identificadores son el nombre y la fecha de nacimiento, más el documento
       const lineaIdentidad = crearElemento('span', { clase: 'fila-nombre-linea' }, [
-        crearElemento('span', { clase: 'fila-cedula', texto: `Cédula ${paciente.cedula}` }),
+        crearElemento('span', { clase: 'fila-identidad', texto: `${paciente.identidad.nacimiento} · ${paciente.identidad.documento}` }),
         operado ? null : crearElemento('span', { clase: 'fila-espera', texto: `Espera ${E.describirTiempoEspera(paciente.ingresoHaceDias)}` }),
       ]);
       const datosPaciente = crearElemento('span', { clase: 'fila-paciente' }, [
@@ -428,7 +429,28 @@
       });
     }
 
-    return Object.freeze({ pintar, enfocarFila, alternarPrimero, cerrarMenuFila, marcarFilaAbierta, conectarEventos });
+    // ---------- loop_034 (§5.4; D-129): la lista que espera a su titular ----------
+    // «Anotar paciente» (la banda y el menú) se ve desactivado con su razón: sin enlace, pero se llega con el teclado y el
+    // lector lee la razón (aria-describedby). titular = el nombre de quien tiene que aceptar, o null para volver a la normalidad.
+    const ENLACE_ANOTAR = '#anotar';
+    function pintarAnotarEnEspera(titular) {
+      document.querySelectorAll('.boton-anotar, .nav-item[data-pantalla="anotar"]').forEach((enlace) => {
+        if (titular) {
+          enlace.removeAttribute('href');
+          enlace.setAttribute('aria-disabled', 'true');
+          enlace.setAttribute('aria-describedby', 'anotar-razon');
+          enlace.setAttribute('tabindex', '0');
+        } else {
+          enlace.setAttribute('href', ENLACE_ANOTAR);
+          ['aria-disabled', 'aria-describedby', 'tabindex'].forEach((atributo) => enlace.removeAttribute(atributo));
+        }
+      });
+      const razon = $('anotar-razon');
+      razon.textContent = titular ? `Se habilita cuando ${titular} acepte la lista.` : '';
+      razon.hidden = !titular;
+    }
+
+    return Object.freeze({ pintar, enfocarFila, alternarPrimero, cerrarMenuFila, marcarFilaAbierta, conectarEventos, pintarAnotarEnEspera });
   }
 
   // D-81: Orden y Mostrar comparten renglón solo si caben enteros; si no (lista angosta, cuentas de tres cifras, zoom),

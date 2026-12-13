@@ -17,6 +17,10 @@
     const obtenerTiposExamen = () => ctx.obtenerTablas('tiposExamen');
     // Lo viejo se describe con todos los motivos (también los retirados); lo nuevo ya se validó con los activos.
     const describirMotivo = (motivo) => R.describirMotivo(motivo, ctx.obtenerMotivos({ todos: true }));
+    // loop_043, tanda 2b (DISENO_IDENTIDAD_PACIENTE.md §7.2): el teléfono con su código, como se lee, o «sin anotar»
+    const IP = ctx.IP;
+    const contextoIdentidad = () => ctx.obtenerContextoIdentidad();
+    const describirTelefono = (e164) => (e164 ? IP.formatearTelefono(e164, contextoIdentidad().paises) : 'sin anotar');
 
     // El código guardado con su descripción si está en la muestra; un texto traído de la versión 4, tal cual.
     function describirCiePaciente(paciente) {
@@ -96,12 +100,15 @@
     function crearDatosFicha(paciente) {
       if (vista.fichaModo === 'datos') return crearFormDatos();
       const filas = [
+        // loop_043 (§7.2; P3): la nacionalidad se ve aquí; la identidad no se corrige en «Modificar datos»
+        ['Nacionalidad', paciente.identidad.nacionalidad],
         ['Diagnóstico', paciente.diagnostico],
         ['Código CIE-10', describirCiePaciente(paciente)],
         ['En la lista desde', `${E.formatearFecha(paciente.ingresoFecha)} · espera ${E.describirTiempoEspera(paciente.ingresoHaceDias)}`],
         // loop_029 (D-L7): el lado ya no va aquí; vive con la cirugía en la cabecera fija (A1)
-        ['Teléfono del paciente', paciente.telefono || 'sin anotar'],
-        ['Teléfono de un familiar', paciente.telefonoFamiliar || 'sin anotar'],
+        // loop_043, tanda 2b (§7.2): con su código, como se lee («+593 99 123 4567»)
+        ['Teléfono del paciente', describirTelefono(paciente.telefono)],
+        ['Teléfono de un familiar', describirTelefono(paciente.telefonoFamiliar)],
         ['Alérgico a', paciente.alergias || 'sin anotar'],
         // Paso 3b (H-QA4-4): la clase conserva los saltos de línea que se escribieron
         ['Observaciones (de esta lista)', paciente.observaciones || 'sin anotar', 'dato-observaciones'],
@@ -113,17 +120,28 @@
       ]);
     }
 
+    // loop_043, tanda 2b (§7.2): el teléfono guardado (E.164) se separa en el código del país y el número; vacío, el código puesto
     function crearBorradorDatos(paciente) {
-      return { pacienteId: paciente.id, lado: paciente.lado || '', motivoLado: '', telefono: paciente.telefono || '', telefonoFamiliar: paciente.telefonoFamiliar || '',
-        alergias: paciente.alergias || '', observaciones: paciente.observaciones || '' };
+      const contexto = contextoIdentidad();
+      const telefono = IP.separarTelefono(paciente.telefono || '', contexto);
+      const familiar = IP.separarTelefono(paciente.telefonoFamiliar || '', contexto);
+      return { pacienteId: paciente.id, lado: paciente.lado || '', motivoLado: '', telefonoCodigo: telefono.codigo, telefono: telefono.numero,
+        telefonoFamiliarCodigo: familiar.codigo, telefonoFamiliar: familiar.numero, alergias: paciente.alergias || '', observaciones: paciente.observaciones || '' };
     }
 
-    // loop_029 (§6): el resumen de errores sigue el orden de la pantalla: lado, motivo, teléfonos.
-    const ID_CAMPO_DATOS = Object.freeze({ lado: 'dat-lado', motivoLado: 'dat-lado-motivo', telefono: 'dat-telefono', telefonoFamiliar: 'dat-telefono-familiar' });
-    const ID_TELEFONOS = Object.freeze({ telefono: ID_CAMPO_DATOS.telefono, telefonoFamiliar: ID_CAMPO_DATOS.telefonoFamiliar });
+    // loop_029 (§6): el resumen de errores sigue el orden de la pantalla: lado, motivo, teléfonos (loop_043: el código antes del número).
+    const ID_CAMPO_DATOS = Object.freeze({ lado: 'dat-lado', motivoLado: 'dat-lado-motivo',
+      telefonoCodigo: 'dat-telefono-codigo', telefono: 'dat-telefono', telefonoFamiliarCodigo: 'dat-telefono-familiar-codigo', telefonoFamiliar: 'dat-telefono-familiar' });
+    const TELEFONOS = Object.freeze(['telefono', 'telefonoFamiliar']);
+    const codigoDe = (dato) => `${dato}Codigo`;
     const ladoGuardado = (pacienteId) => ctx.obtenerPaciente(pacienteId).lado || '';
     const cambioElLado = (b) => (b.lado || '') !== ladoGuardado(b.pacienteId);
     const enfocarAlModificarDatos = () => (R.usaLado(AJ) ? ID_CAMPO_DATOS.lado : ID_CAMPO_DATOS.telefono);
+    // El campo de un control: el grupo si es un botón de opciones (loop_034, E6), el control mismo si no
+    const idDelCampo = (objetivo) => {
+      const campo = objetivo.closest('[data-campo]');
+      return campo ? campo.getAttribute('data-campo') : objetivo.id;
+    };
 
     // loop_029 (§6): el lado de la cirugía con su motivo, que aparece solo al cambiarlo (como «llamada-toma-datos»).
     // loop_030 (§4.2): la línea «Cirugía: …» va arriba, fuera de la rejilla; el lado y su motivo, dentro.
@@ -134,17 +152,29 @@
 
     function crearCamposLado(b) {
       if (!R.usaLado(AJ)) return [];
-      const opciones = [...(ladoGuardado(b.pacienteId) ? [] : [crearElemento('option', { value: '', texto: 'Sin anotar' })]),
-        ...R.LADOS.map((lado) => crearElemento('option', { value: lado, texto: lado }))];
+      // loop_034 (E6, D-125): 4 opciones fijas, botones (sin anotar = ninguno marcado), a lo ancho de la ficha
       return [
-        crearCampo({ id: ID_CAMPO_DATOS.lado, etiqueta: 'Lado de la cirugía', tipo: 'select', valor: b.lado, opcionesSelect: opciones,
-          ayuda: { tema: 'lado', nombre: 'lado de la cirugía' }, atributos: { 'data-dato': 'lado' }, ancho: 'medio', enCompacto: 'entero' }),
+        I.crearEleccion({ id: ID_CAMPO_DATOS.lado, leyenda: 'Lado de la cirugía', valor: b.lado, vacio: 'Sin anotar', opciones: R.LADOS.map((lado) => ({ valor: lado, texto: lado })),
+          ayuda: { tema: 'lado', nombre: 'lado de la cirugía' }, atributos: { 'data-dato': 'lado' }, ancho: 'completo' }),
         crearElemento('div', { id: 'dat-lado-motivo-zona', hidden: !cambioElLado(b) }, [
           crearCampo({ id: ID_CAMPO_DATOS.motivoLado, etiqueta: 'Motivo del cambio de lado', valor: b.motivoLado,
             pista: 'Por ejemplo: «se anotó mal» o «lo confirmó el paciente en la llamada».',
             atributos: { maxlength: R.MAXIMO_LETRAS_MOTIVO_LADO, 'data-dato': 'motivoLado' } }),
         ]),
       ];
+    }
+
+    // loop_043, tanda 2b (§7.2): cada teléfono, el código del país y el número, a lo ancho de la ficha (código · número lado a lado)
+    function crearCampoTelefonoDatos(dato, b) {
+      return I.crearCampoTelefono({ id: ID_CAMPO_DATOS[dato], leyenda: R.CAMPOS_DATOS_PACIENTE[dato], codigos: IP.listarCodigosTelefono(contextoIdentidad().paises),
+        codigo: b[codigoDe(dato)], numero: b[dato], datos: { codigo: codigoDe(dato), numero: dato }, ancho: 'completo' });
+    }
+
+    // Lo que se guarda: los teléfonos con su código (E.164; sin número, ''), el resto tal cual
+    function armarDatosGuardados(b) {
+      const paises = contextoIdentidad().paises;
+      return Object.assign({}, b, { telefono: IP.armarTelefono(b.telefonoCodigo, b.telefono, paises),
+        telefonoFamiliar: IP.armarTelefono(b.telefonoFamiliarCodigo, b.telefonoFamiliar, paises) });
     }
 
     function crearFormDatos() {
@@ -154,7 +184,8 @@
         crearLineaCirugiaDatos(b),
         crearElemento('div', { clase: 'rejilla-campos' }, [
           ...crearCamposLado(b),
-          ...I.crearCamposTelefonos(ID_TELEFONOS, b),
+          crearCampoTelefonoDatos('telefono', b),
+          crearCampoTelefonoDatos('telefonoFamiliar', b),
           I.crearCampoAlergias('dat-alergias', b.alergias),
           crearCampo({ id: 'dat-observaciones', etiqueta: 'Observaciones', tipo: 'textarea', valor: b.observaciones, opcional: true, atributos: { 'data-dato': 'observaciones' },
             ancho: 'completo' }),
@@ -168,10 +199,13 @@
 
     function validarFormDatos() {
       const b = vista.borradorDatos;
-      const encontrados = Object.assign(
-        R.validarCambioLado({ anterior: ladoGuardado(b.pacienteId), nuevo: b.lado, motivo: b.motivoLado }, AJ),
-        R.validarDatosContacto(b),
-      );
+      const encontrados = R.validarCambioLado({ anterior: ladoGuardado(b.pacienteId), nuevo: b.lado, motivo: b.motivoLado }, AJ);
+      // loop_043, tanda 2b: cada teléfono con su código (identidad_paciente.js); el error del código, en el código
+      TELEFONOS.forEach((dato) => {
+        const telefono = IP.validarTelefonoPaciente(b[codigoDe(dato)], b[dato], contextoIdentidad().paises);
+        if (telefono.codigo) encontrados[codigoDe(dato)] = telefono.codigo;
+        if (telefono.numero) encontrados[dato] = telefono.numero;
+      });
       // En el orden de la pantalla (WCAG 3.3.1): el resumen y el foco siguen este orden.
       return Object.fromEntries(Object.keys(ID_CAMPO_DATOS).filter((dato) => encontrados[dato]).map((dato) => [ID_CAMPO_DATOS[dato], encontrados[dato]]));
     }
@@ -207,7 +241,7 @@
       const firma = { papel: persona.papel, nombre: persona.nombre, cuando: R.convertirMomentoATexto(new Date()) };
       const hojaAntes = paciente.materiales ? paciente.materiales.hoja : null;
       const devuelta = cambio ? M.devolverHojaPorCambioDeLado(hojaAntes, cambio, permisos, firma, AJ) : null;
-      const cambios = R.aplicarDatosPaciente(paciente, b, permisos);
+      const cambios = R.aplicarDatosPaciente(paciente, armarDatosGuardados(b), permisos, { telefono: describirTelefono, telefonoFamiliar: describirTelefono });
       if (cambio) {
         paciente.lado = cambio.nuevo;
         ctx.firmar(paciente, cambio.que);
@@ -296,11 +330,12 @@
     }
 
     // Los tipos de examen activos de la tabla (hospital y lista) que este paciente todavía no tiene.
-    function crearOpcionesAutorizacionNueva(b) {
+    // loop_034 (E7, D-125): pocas, botones; muchas, desplegable. Se vuelve a crear entera al agregar una (puede cambiar de forma).
+    function crearEleccionAutorizacionNueva(b) {
       const usadas = b.autorizaciones.map((a) => R.normalizarTexto(a.quien));
       const libres = T.listarOfrecibles(obtenerTiposExamen()).filter((e) => !usadas.includes(R.normalizarTexto(e.nombre)));
-      return [crearElemento('option', { value: '', texto: libres.length ? 'Elija cuál' : 'Ya están todas' }),
-        ...libres.map((e) => crearElemento('option', { value: e.nombre, texto: e.nombre }))];
+      return I.crearEleccion({ id: 'chq-nueva-autorizacion', leyenda: 'Agregar una autorización que pide su médico', opcional: true, vacio: 'Elija cuál',
+        opciones: libres.map((e) => ({ valor: e.nombre, texto: e.nombre })), pista: libres.length ? null : 'Ya están todas las de la tabla: si pide otra, escríbala.' });
     }
 
     function crearFormChequeo() {
@@ -319,8 +354,7 @@
         ]),
         crearElemento('div', { id: 'chq-autorizaciones', clase: 'lista-autorizaciones' }, b.autorizaciones.map(crearFieldsetAutorizacion)),
         crearElemento('div', { clase: 'agregar-autorizacion' }, [
-          crearCampo({ id: 'chq-nueva-autorizacion', etiqueta: 'Agregar una autorización que pide su médico', tipo: 'select', valor: '',
-            opcional: true, opcionesSelect: crearOpcionesAutorizacionNueva(b) }),
+          crearEleccionAutorizacionNueva(b),
           crearCampo({ id: 'chq-otra-autorizacion', etiqueta: 'O escriba otra', opcional: true,
             pista: 'Queda solo en este paciente: no entra a la tabla de tipos de examen.' }),
           crearBotonIconoTexto({ icono: 'plus', texto: 'Agregar', atributos: { id: 'boton-agregar-autorizacion' } }),
@@ -421,21 +455,21 @@
     }
 
     function agregarAutorizacionAlBorrador() {
-      const select = $('chq-nueva-autorizacion');
+      const elegida = I.leerEleccion('chq-nueva-autorizacion');
       const texto = $('chq-otra-autorizacion');
       const b = vista.borradorChequeo;
-      const problema = revisarAutorizacionNueva(b, select.value, texto.value.trim());
+      const problema = revisarAutorizacionNueva(b, elegida, texto.value.trim());
       mostrarErrorCampo('chq-nueva-autorizacion', problema && problema.campo === 'chq-nueva-autorizacion' ? problema.error : null);
       mostrarErrorCampo('chq-otra-autorizacion', problema && problema.campo === 'chq-otra-autorizacion' ? problema.error : null);
       if (problema) {
         $(problema.campo).focus();
         return;
       }
-      const vinculo = T.vincularTexto(obtenerTiposExamen(), select.value || texto.value);
+      const vinculo = T.vincularTexto(obtenerTiposExamen(), elegida || texto.value);
       b.autorizaciones.push({ quien: vinculo.texto, tipoId: vinculo.id, emitidaEl: '', venceEl: '' });
       const indice = b.autorizaciones.length - 1;
       $('chq-autorizaciones').append(crearFieldsetAutorizacion(b.autorizaciones[indice], indice));
-      select.replaceChildren(...crearOpcionesAutorizacionNueva(b));
+      $('chq-nueva-autorizacion').closest('[data-campo]').replaceWith(crearEleccionAutorizacionNueva(b));
       texto.value = '';
       $(`chq-au-${indice}-emitida`).focus();
     }
@@ -457,10 +491,10 @@
       }
       return crearElemento('form', { id: 'form-fecha', clase: 'formulario-ficha', novalidate: true, 'data-modo': modo, 'aria-label': textoBoton }, [
         crearElemento('div', { clase: 'rejilla-campos' }, [
-          crearCampo({ id: 'ficha-fecha', etiqueta: 'Fecha tentativa de quirófano', tipo: 'select',
-            pista: 'Son las fechas que dio quien reparte el quirófano, con las cirugías que ya lleva cada día (sin tope).',
-            opcionesSelect: [crearElemento('option', { value: '', texto: 'Elija la fecha' }),
-              ...opciones.map((o) => crearElemento('option', { value: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` }))],
+          // loop_034 (E8, D-125): pocas fechas, botones; muchas, desplegable
+          I.crearEleccion({ id: 'ficha-fecha', leyenda: 'Fecha tentativa de quirófano',
+            pista: 'Son las fechas que dio quien reparte el quirófano, con las cirugías que ya lleva cada día (sin tope).', vacio: 'Elija la fecha',
+            opciones: opciones.map((o) => ({ valor: o.fecha, texto: `${describirFecha(o.fecha)} · ${ctx.describirCuentaDia(o.total)}` })),
             ancho: 'completo' }),
           pideMotivo ? ctx.desenlace.crearCamposMovimiento('mover', `Motivo para mover la fecha del ${describirFecha(paciente.quirofano.fecha)}`,
             'La fecha anterior no se borra: queda como «movida», con este motivo.') : null,
@@ -574,7 +608,9 @@
       nodos.fichaTitulo.textContent = paciente.nombre;
       // Dos identificadores y la cirugía en la cabecera fija: nunca se pierde de qué paciente es la ficha.
       // loop_029 (§4, fila 2): la cirugía con su lado; no se pierde al desplazar.
-      $('ficha-identidad').replaceChildren(`Cédula ${paciente.cedula} (inventada) · ${paciente.edad} años · `,
+      // loop_043 (DISENO_IDENTIDAD_PACIENTE.md §7.2): nació el … (edad calculada) y el documento; sin documento, nada inventado que avisar
+      const identidad = paciente.identidad;
+      $('ficha-identidad').replaceChildren(`${identidad.nacimiento} (${identidad.edad}) · ${identidad.documento}${identidad.tieneNumero ? ' (dato inventado)' : ''} · `,
         I.crearCirugiaConLado(R.describirCirugiaConLado({ cirugia: paciente.cirugiaEtiqueta, lado: paciente.lado }, AJ), { cerrado: R.estaCerrado(paciente) }));
       // loop_027 (§4.4): la alergia en la cabecera fija; en blanco, no se ve nada
       I.pintarAlergiaCabecera($('ficha-alergia'), paciente);
@@ -650,15 +686,32 @@
       };
     }
 
+    // ---------- loop_033 (D-126, F13): validador sin efectos de «Dar / Proponer / Mover la fecha» ----------
+    const SIN_FECHA = 'Elija una fecha de la lista.';
+
+    function revisarFormFecha() {
+      const ids = { 'ficha-fecha': 'ficha-fecha' };
+      const errores = I.leerEleccion('ficha-fecha') ? {} : { 'ficha-fecha': SIN_FECHA };
+      if ($('mover-causa')) {
+        const movimiento = ctx.desenlace.revisarMovimiento('mover');
+        Object.assign(ids, movimiento.ids);
+        Object.assign(errores, movimiento.errores);
+      }
+      return { ids, errores };
+    }
+
+    const VALIDADORES = Object.freeze({ 'form-fecha': revisarFormFecha });
+    // La ficha tiene los oyentes de sus formularios: reúne los suyos con los de desenlace (F14 a F16) y llamada (F17)
+    const reunirValidadores = () => Object.assign({}, VALIDADORES, ctx.desenlace.validadores, ctx.llamada.validadores);
+
     function enviarFormFecha(formulario) {
-      const select = $('ficha-fecha');
-      if (!select.value) {
-        mostrarErrorCampo('ficha-fecha', 'Elija una fecha de la lista.');
-        select.focus();
+      const fecha = I.leerEleccion('ficha-fecha');
+      if (!fecha) {
+        mostrarErrorCampo('ficha-fecha', SIN_FECHA);
+        $('ficha-fecha').focus();
         return;
       }
       const id = vista.pacienteAbiertoId;
-      const fecha = select.value;
       const vistaPaciente = ctx.obtenerVista(id);
       let motivo = null;
       if ($('mover-causa')) {
@@ -834,16 +887,23 @@
         // loop_027: «Modificar datos». Como en Anotar, el error se ve al dejar el campo o al guardar, no al escribir por primera vez.
         if (evento.target.closest('#form-datos') && evento.target.dataset.dato && vista.borradorDatos) {
           vista.borradorDatos[evento.target.dataset.dato] = evento.target.value;
-          // loop_029 (§6): el motivo aparece al cambiar el lado y se oculta si vuelve al guardado; el foco no se mueve solo
-          if (evento.target.id === ID_CAMPO_DATOS.lado) $('dat-lado-motivo-zona').hidden = !cambioElLado(vista.borradorDatos);
-          vista.formularios.datos.editados.add(evento.target.id);
-          if (vista.formularios.datos.tocados.has(evento.target.id) || vista.formularios.datos.enviado) pintarErroresDatos(validarFormDatos());
+          // loop_029 (§6): el motivo aparece al cambiar el lado y se oculta si vuelve al guardado; el foco no se mueve solo.
+          // loop_034 (E6): el lado son botones: se reconocen por name y cuenta el grupo, no la casilla
+          if (evento.target.name === ID_CAMPO_DATOS.lado) $('dat-lado-motivo-zona').hidden = !cambioElLado(vista.borradorDatos);
+          const idCampo = idDelCampo(evento.target);
+          vista.formularios.datos.editados.add(idCampo);
+          // loop_043, tanda 2b: cambiar el código del país revisa también su número (cuántas cifras lleva depende del código)
+          const telefono = TELEFONOS.find((d) => codigoDe(d) === evento.target.dataset.dato);
+          const tocado = (id) => vista.formularios.datos.tocados.has(id);
+          if (tocado(idCampo) || (telefono && tocado(ID_CAMPO_DATOS[telefono])) || vista.formularios.datos.enviado) pintarErroresDatos(validarFormDatos());
         }
+        // loop_033 (D-126): fecha, devolver, desenlace, salida y llamada (chequeo y datos ya revisan arriba, F19)
+        I.atenderCorreccion(evento, reunirValidadores());
       });
       nodos.ficha.addEventListener('focusout', (evento) => {
         // Paso 3b: al guardar, el repintado quita el campo con foco y dispara focusout cuando el borrador ya se descartó
-        if (evento.target.closest('#form-datos') && vista.borradorDatos && vista.formularios.datos.editados.has(evento.target.id)) {
-          vista.formularios.datos.tocados.add(evento.target.id);
+        if (evento.target.closest('#form-datos') && vista.borradorDatos && vista.formularios.datos.editados.has(idDelCampo(evento.target))) {
+          vista.formularios.datos.tocados.add(idDelCampo(evento.target));
           pintarErroresDatos(validarFormDatos());
           return;
         }
@@ -866,10 +926,11 @@
       nodos.ficha.addEventListener('change', (evento) => {
         ctx.desenlace.alCambiar(evento);
         ctx.llamada.alCambiar(evento);
+        I.atenderCorreccion(evento, reunirValidadores());
       });
     }
 
-    return Object.freeze({ pintar, abrir, cerrar, entrarEnModo, salirDeModo, conectarEventos });
+    return Object.freeze({ pintar, abrir, cerrar, entrarEnModo, salirDeModo, conectarEventos, validadores: VALIDADORES });
   }
 
   raiz.QuiroVistaFicha = Object.freeze({ crear });
